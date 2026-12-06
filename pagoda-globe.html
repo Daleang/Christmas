@@ -1,0 +1,2377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🏮 Happy New Year 🏮 — Pagoda Globe</title>
+<style>
+  html, body { margin: 0; padding: 0; overflow: hidden; background: #070d1f; height: 100%; }
+  canvas { display: block; }
+  #ui {
+    position: fixed; top: 26px; left: 0; right: 0; text-align: center;
+    pointer-events: none; user-select: none; z-index: 10;
+    font-family: Georgia, 'Times New Roman', serif; color: #ffe9b8;
+  }
+  #ui h1 {
+    margin: 0; font-size: 30px; font-weight: normal; letter-spacing: 3px;
+    text-shadow: 0 0 18px rgba(255, 190, 90, 0.45), 0 2px 6px rgba(0,0,0,0.6);
+  }
+  #ui p {
+    margin: 8px 0 0; font-size: 13px; letter-spacing: 1.5px; color: #aebfe0;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.7);
+  }
+  #ui .subtitle {
+    margin: 12px 0 0; font-size: 17px; font-style: italic; letter-spacing: 2px;
+    color: #ffe9b8;
+    text-shadow: 0 0 14px rgba(255, 190, 90, 0.35), 0 1px 5px rgba(0,0,0,0.65);
+  }
+  #vignette {
+    position: fixed; inset: 0; pointer-events: none; z-index: 5;
+    background: radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(2,5,14,0.55) 100%);
+  }
+  #quality {
+    position: fixed; top: 18px; right: 18px; z-index: 20;
+    display: flex; align-items: center; gap: 6px;
+    flex-wrap: wrap; justify-content: flex-end; max-width: 92vw;
+    font-family: Georgia, 'Times New Roman', serif; font-size: 12px; letter-spacing: 1px;
+    color: #aebfe0; user-select: none;
+  }
+  #quality button {
+    font: inherit; color: #cfd8ee; background: rgba(10, 16, 34, 0.55);
+    border: 1px solid rgba(174, 191, 224, 0.35); border-radius: 999px;
+    padding: 4px 12px; cursor: pointer;
+  }
+  #quality button:hover { border-color: rgba(255, 233, 184, 0.7); color: #ffe9b8; }
+  #quality button.active {
+    background: rgba(255, 233, 184, 0.16); border-color: #ffe9b8; color: #ffe9b8;
+  }
+  @media (max-width: 640px) {
+    #ui h1 { font-size: 20px; letter-spacing: 1px; }
+    #ui .subtitle { font-size: 14px; letter-spacing: 1px; }
+    #ui p { font-size: 11px; padding: 0 14px; }
+    #quality { top: auto; bottom: 14px; right: 12px; }
+    #quality button { padding: 6px 14px; }
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="ui">
+  <!-- ✏️ EDIT THE GREETING HERE — the browser tab title follows this text -->
+  <h1 id="title">🏮 Happy New Year 🏮</h1>
+  <p class="subtitle">Can you find all the animals?</p>
+  <p id="hint">drag to orbit &nbsp;&middot;&nbsp; scroll to zoom &nbsp;&middot;&nbsp; click the globe to swirl the snow</p>
+</div>
+<div id="vignette"></div>
+<div id="quality">
+  <button id="quality-btn" title="Quality — click to switch">⚙ High</button>
+  <button id="music" title="Music-box pentatonic loop (synthesised, loops)">♪ Music</button>
+  <button id="snow" title="Snow density">❄ Snow</button>
+  <button id="cam-fox" title="Follow the fox around the courtyard">🦊</button>
+  <button id="cam-cat" title="Visit the cats — click to switch between them">🐱</button>
+  <button id="cam-crane" title="Visit the cranes by the torii">🐦</button>
+</div>
+<script>
+  // the demo needs import maps; give older browsers a friendly notice
+  // instead of a blank page (Safari 16.4+, Chrome 89+, Firefox 108+)
+  if (window.HTMLScriptElement && !HTMLScriptElement.supports('importmap')) {
+    document.addEventListener('DOMContentLoaded', function () {
+      var ui = document.getElementById('ui');
+      ui.innerHTML = '<h1>This demo needs a newer browser</h1>' +
+        '<p>please update to a browser with import-map support (Safari 16.4+, Chrome 89+)</p>';
+    });
+  }
+</script>
+<script>
+  // Never fail silently. If anything below dies — the CDN is unreachable,
+  // the browser has no WebGL, some other surprise — put the reason on screen
+  // instead of leaving a dark void. This lives in a classic script so it is
+  // alive even when the module script never runs.
+  window.__moduleRan = false;
+  window.__fatal = function (msg) {
+    var host = document.body || document.documentElement;
+    var d = document.getElementById('fatal') || (function () {
+      var n = document.createElement('div');
+      n.id = 'fatal';
+      n.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9999;' +
+        'background:rgba(24,10,10,0.94);border-top:1px solid #a04040;color:#ffd9d9;' +
+        'font:13px/1.5 Georgia, serif;padding:10px 18px;text-align:center';
+      host.appendChild(n);
+      return n;
+    })();
+    d.textContent = '';
+    var span = document.createElement('span');
+    span.textContent = msg;
+    var btn = document.createElement('button');
+    btn.textContent = 'Reload';
+    btn.style.cssText = 'margin-left:10px;font:inherit;color:#ffd9d9;background:rgba(255,255,255,0.08);' +
+      'border:1px solid #a04040;border-radius:999px;padding:2px 12px;cursor:pointer';
+    btn.onclick = function () { location.reload(); };
+    d.appendChild(span);
+    d.appendChild(btn);
+  };
+  // capture phase: also catches <script> load failures (blocked CDN, offline)
+  window.addEventListener('error', function (e) {
+    if (window.__suppressGeneric) return; // a specific message is already up
+    if (e.target && e.target !== window && e.target.tagName === 'SCRIPT') {
+      window.__fatal(window.__moduleRan
+        ? 'a script failed to load: ' + (e.target.src || 'inline')
+        : 'the 3D library (three.js) could not be loaded — the page may be offline, ' +
+          'or the CDN is blocked. Check the connection and reload.');
+      return;
+    }
+    if (e.message) window.__fatal(e.message);
+  }, true);
+  window.addEventListener('unhandledrejection', function (e) {
+    if (window.__suppressGeneric) return;
+    var r = e.reason;
+    window.__fatal('unhandled error: ' + ((r && r.message) || r));
+  });
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+// if we get here the imports resolved; later failures are page errors, not
+// a blocked CDN, and the overlay below words them differently
+window.__moduleRan = true;
+
+// The greeting lives in <h1 id="title"> — edit that one line.
+// The browser tab title follows it, and a ?title=... URL parameter
+// overrides it, so you can personalise a send without editing the file.
+const titleEl = document.getElementById('title');
+const urlTitle = new URLSearchParams(location.search).get('title');
+if (urlTitle) titleEl.textContent = urlTitle;
+document.title = titleEl.textContent.trim();
+
+// ---------------------------------------------------------------- constants
+const GLOBE_R   = 5;          // glass sphere radius
+const GLOBE_CY  = 5;          // globe centre height
+const FLOOR_Y   = 1.5;        // snow floor height inside the globe
+const VILLAGE_Y = 1.5;        // everything in the courtyard sits here
+
+// ---------------------------------------------------------------- renderer
+// If the browser refuses a WebGL context (hardware acceleration off, driver
+// trouble, locked-down profile) the old code died here in silence and the page
+// stayed dark. Try progressively plainer contexts, and if all of them fail,
+// say so on screen instead of leaving a void.
+function makeRenderer() {
+  const attempts = [
+    { antialias: true },
+    { antialias: false, failIfMajorPerformanceCaveat: false },
+    { antialias: false, powerPreference: 'low-power' }
+  ];
+  let last = null;
+  for (const opts of attempts) {
+    try { return new THREE.WebGLRenderer(opts); } catch (e) { last = e; }
+  }
+  throw last;
+}
+let renderer;
+try {
+  renderer = makeRenderer();
+} catch (err) {
+  window.__suppressGeneric = true; // keep our own wording, not the rethrow's
+  window.__fatal(
+    'this browser could not create a 3D (WebGL) context, so the globe cannot draw: ' +
+    err.message + '. Try enabling hardware acceleration in the browser settings, ' +
+    'updating the graphics driver, or opening the page in another browser.');
+  throw err;
+}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x070d1f);
+scene.fog = new THREE.FogExp2(0x070d1f, 0.016);
+
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 200);
+camera.position.set(7.5, 8.2, 12.5);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 4.5, 0);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.enablePan = false;
+controls.minDistance = 7.5;
+controls.maxDistance = 24;
+controls.minPolarAngle = 0.35;
+controls.maxPolarAngle = 1.52;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.7;
+
+// keep the whole globe in frame on any aspect ratio (portrait phones
+// need to pull back or the sphere gets cut off left/right)
+function fitCamera() {
+  const aspect = window.innerWidth / window.innerHeight;
+  const vHalf = THREE.MathUtils.degToRad(camera.fov / 2);
+  const hHalf = Math.atan(Math.tan(vHalf) * aspect);
+  const need = Math.max(5.6 / Math.sin(vHalf), 5.4 / Math.sin(hHalf), 15);
+  const dir = camera.position.clone().sub(controls.target).normalize();
+  camera.position.copy(controls.target).addScaledVector(dir, need);
+}
+fitCamera();
+
+// soft studio environment for glass / metal reflections
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+// ---------------------------------------------------------------- post-processing
+const composer = new EffectComposer(renderer);
+const renderPass = new RenderPass(scene, camera);
+composer.addPass(renderPass);
+const bloom = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight), 0.65, 0.5, 1.0);
+composer.addPass(bloom);
+const outputPass = new OutputPass();
+composer.addPass(outputPass);
+
+// ---------------------------------------------------------------- lights
+scene.add(new THREE.HemisphereLight(0x33406e, 0x1a2233, 0.62));
+
+const moonLight = new THREE.DirectionalLight(0x9db4ff, 0.75);
+moonLight.position.set(-8, 14, 6);
+moonLight.castShadow = true;
+moonLight.shadow.mapSize.set(2048, 2048);
+moonLight.shadow.camera.left = -7;
+moonLight.shadow.camera.right = 7;
+moonLight.shadow.camera.top = 7;
+moonLight.shadow.camera.bottom = -7;
+moonLight.shadow.camera.near = 4;
+moonLight.shadow.camera.far = 32;
+moonLight.shadow.bias = -0.0005;
+scene.add(moonLight);
+
+// warm glow inside the pagoda, thrown out through its windows
+const pagodaGlow = new THREE.PointLight(0xffcf94, 2.6, 6.2, 2);
+pagodaGlow.position.set(0, FLOOR_Y + 1.5, 0);
+scene.add(pagodaGlow);
+
+// ---------------------------------------------------------------- helpers
+function softCircleTexture(inner = 'rgba(255,255,255,1)', mid = 'rgba(255,255,255,0.45)') {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, inner);
+  grad.addColorStop(0.55, mid);
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+const snowTex = softCircleTexture();
+const smokeTex = softCircleTexture('rgba(255,255,255,0.9)', 'rgba(255,255,255,0.35)');
+
+// triangular prism (roof) — cross-section in ZY after rotation, ridge along X
+function roofGeo(depth, height, length) {
+  const s = new THREE.Shape();
+  s.moveTo(-depth / 2, 0);
+  s.lineTo(depth / 2, 0);
+  s.lineTo(0, height);
+  s.closePath();
+  const geo = new THREE.ExtrudeGeometry(s, { depth: length, bevelEnabled: false });
+  geo.translate(0, 0, -length / 2);
+  geo.rotateY(Math.PI / 2);
+  return geo;
+}
+
+// face an object built along +z towards the scene centre, from a ring angle
+function faceCentre(obj, angle) {
+  obj.rotation.y = Math.atan2(-Math.cos(angle), -Math.sin(angle));
+}
+
+// ---------------------------------------------------------------- outside: stars, moon, table
+{
+  const n = 420, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const r = 38 + Math.random() * 18;
+    const th = Math.random() * Math.PI * 2;
+    const ph = Math.acos(THREE.MathUtils.randFloat(-0.15, 1));
+    pos[i * 3] = r * Math.sin(ph) * Math.cos(th);
+    pos[i * 3 + 1] = Math.abs(r * Math.cos(ph)) + 2;
+    pos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const m = new THREE.PointsMaterial({
+    color: 0xbfd0ff, size: 1.6, sizeAttenuation: false,
+    transparent: true, opacity: 0.8, fog: false, depthWrite: false
+  });
+  scene.add(new THREE.Points(g, m));
+}
+
+const moon = new THREE.Mesh(
+  new THREE.SphereGeometry(2.1, 32, 32),
+  new THREE.MeshBasicMaterial({ color: 0xe9efff, fog: false })
+);
+moon.position.set(-17, 21, -30);
+moon.material.color.setRGB(1.15, 1.3, 1.55); // slightly over 1 so the bloom gives it a soft halo
+scene.add(moon);
+
+const table = new THREE.Mesh(
+  new THREE.CircleGeometry(28, 48),
+  new THREE.MeshStandardMaterial({ color: 0x0a1226, roughness: 0.9, metalness: 0, envMapIntensity: 0.1 })
+);
+table.rotation.x = -Math.PI / 2;
+table.position.y = -1.52;
+table.receiveShadow = true;
+scene.add(table);
+
+// ---------------------------------------------------------------- the pagoda globe
+const pagodaGlobe = new THREE.Group();
+scene.add(pagodaGlobe);
+
+// lacquered base (lathe profile)
+{
+  const pts = [
+    [0.0, -1.5], [3.55, -1.5], [3.95, -1.42], [4.1, -1.1], [4.15, -0.5],
+    [4.05, 0.2], [3.75, 0.8], [3.4, 1.12], [3.25, 1.24], [3.15, 1.32]
+  ].map(p => new THREE.Vector2(p[0], p[1]));
+
+  // Carved decoration band: an asanoha (hemp-leaf) lattice between engraved
+  // border lines, drawn on a canvas and used as both a colour map (recesses
+  // darker) and a bump map (recesses lower). Lathe UVs: u wraps around the
+  // base, v runs along the profile (v = j/9 over the 10 profile points), so
+  // the shoulder between the two gold rings lives at v ≈ 0.46..0.85.
+  const patCanvas = document.createElement('canvas');
+  patCanvas.width = 2048; patCanvas.height = 512;
+  {
+    const g = patCanvas.getContext('2d');
+    const W = 2048, H = 512;
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, W, H);
+
+    // faint turned-wood grain: one streak = one ring around the base
+    for (let i = 0; i < 80; i++) {
+      g.fillStyle = 'rgba(105, 72, 42, ' + (0.02 + Math.random() * 0.05).toFixed(3) + ')';
+      g.fillRect(0, Math.random() * H, W, 1 + Math.random() * 2.5);
+    }
+
+    const RECESS = '#6e6e6e'; // grey reads as cut into the wood
+    const bandTop = 88, bandBot = 268;
+
+    // engraved double border lines
+    g.strokeStyle = RECESS;
+    g.lineWidth = 3;
+    for (const y of [bandTop, bandTop + 9, bandBot - 9, bandBot]) {
+      g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke();
+    }
+
+    // asanoha: the hemp-leaf lattice is a triangular grid — three families of
+    // parallel cuts, plumb and at plus/minus sixty degrees. Rotating the
+    // canvas and ruling one family at a time is both less arithmetic and the
+    // actual way the pattern is laid out.
+    const CELL = W / 12, cy = (bandTop + bandBot) / 2;
+    g.save();
+    g.beginPath(); g.rect(0, bandTop + 12, W, bandBot - bandTop - 24); g.clip();
+    g.translate(W / 2, cy);
+    g.lineWidth = 4.5;
+    g.strokeStyle = RECESS;
+    const SPAN = W; // long enough to cross the clipped band at any rotation
+    for (const theta of [0, Math.PI / 3, -Math.PI / 3]) {
+      g.save();
+      g.rotate(theta);
+      for (let o = -SPAN; o <= SPAN; o += CELL / 2) {
+        g.beginPath(); g.moveTo(o, -SPAN); g.lineTo(o, SPAN); g.stroke();
+      }
+      g.restore();
+    }
+    g.restore();
+
+    // a running row of carved rosettes on the border lines, one per cell
+    g.lineWidth = 4;
+    for (let i = 0; i < 12; i++) {
+      const x = i * CELL;
+      for (const xx of [x - W, x, x + W]) {
+        g.beginPath();
+        g.moveTo(xx, cy - 11); g.lineTo(xx + 11, cy);
+        g.lineTo(xx, cy + 11); g.lineTo(xx - 11, cy);
+        g.closePath(); g.stroke();
+      }
+    }
+  }
+  const maxAniso = renderer.capabilities.getMaxAnisotropy();
+  const baseMap = new THREE.CanvasTexture(patCanvas);
+  baseMap.colorSpace = THREE.SRGBColorSpace;
+  baseMap.anisotropy = maxAniso;
+  const baseBump = new THREE.CanvasTexture(patCanvas); // same art, linear: heights only
+  baseBump.anisotropy = maxAniso;
+
+  const base = new THREE.Mesh(
+    new THREE.LatheGeometry(pts, 72),
+    new THREE.MeshStandardMaterial({
+      color: 0x3f2413, roughness: 0.5, metalness: 0.08, envMapIntensity: 0.4,
+      map: baseMap, bumpMap: baseBump, bumpScale: 1.1
+    })
+  );
+  base.castShadow = true;
+  base.receiveShadow = true;
+  pagodaGlobe.add(base);
+
+  const gold = new THREE.MeshStandardMaterial({
+    color: 0xd8a94f, metalness: 0.9, roughness: 0.28, envMapIntensity: 1.0
+  });
+  const ring1 = new THREE.Mesh(new THREE.TorusGeometry(3.3, 0.07, 16, 72), gold);
+  ring1.rotation.x = Math.PI / 2;
+  ring1.position.y = 1.26;
+  pagodaGlobe.add(ring1);
+  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(4.12, 0.06, 16, 72), gold);
+  ring2.rotation.x = Math.PI / 2;
+  ring2.position.y = -0.55;
+  pagodaGlobe.add(ring2);
+}
+
+// glass sphere
+const glassMat = new THREE.MeshPhysicalMaterial({
+  color: 0xffffff, metalness: 0, roughness: 0.04,
+  transmission: 1.0, thickness: 0.6, ior: 1.45,
+  clearcoat: 1.0, clearcoatRoughness: 0.06,
+  attenuationColor: new THREE.Color(0xdfe9ff), attenuationDistance: 12,
+  envMapIntensity: 0.08,
+  // let transparent sprites (chimney smoke) draw over the glass
+  depthWrite: false
+});
+const glass = new THREE.Mesh(new THREE.SphereGeometry(GLOBE_R, 96, 64), glassMat);
+glass.position.y = GLOBE_CY;
+pagodaGlobe.add(glass);
+
+// dedicated dark studio env for the glass: the bright RoomEnvironment
+// panels would otherwise mirror on the sphere as harsh white blobs
+let glassEnvTex;
+{
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x05070d);
+  const panel = (x, y, z, w, h, r, g, b) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial());
+    m.material.color.setRGB(r, g, b);
+    m.position.set(x, y, z);
+    m.lookAt(0, 0, 0);
+    envScene.add(m);
+  };
+  panel(-7, 9, 5, 5, 4, 0.85, 0.95, 1.15);  // dim cool key
+  panel(8, 6, -6, 4, 5, 0.5, 0.4, 0.3);     // dim warm fill
+  panel(0, -7, 7, 8, 3, 0.14, 0.16, 0.22);  // faint bounce
+  panel(-4, 6, 7, 1.1, 6, 1.5, 1.6, 1.75);  // narrow softbox strip for a glass streak
+  glassEnvTex = pmrem.fromScene(envScene, 0.04).texture;
+  glassMat.envMap = glassEnvTex;
+  glassMat.envMapIntensity = 1.0;
+}
+
+// cheap glass for the low tier: plain transparency, skips the
+// transmission pass (which re-renders the whole scene every frame)
+const cheapGlass = new THREE.MeshPhysicalMaterial({
+  color: 0xbfd4ee, metalness: 0, roughness: 0.06,
+  transparent: true, opacity: 0.22,
+  clearcoat: 1.0, clearcoatRoughness: 0.06,
+  envMapIntensity: 1.0, depthWrite: false
+});
+cheapGlass.envMap = glassEnvTex;
+
+// fresnel rim shell: gives the sphere its silhouette glow so it reads as glass
+const rimMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(GLOBE_R * 1.001, 96, 64),
+  new THREE.ShaderMaterial({
+    uniforms: {
+      rimColor: { value: new THREE.Color(0x8fb8ff) },
+      rimPower: { value: 4.0 },
+      rimStrength: { value: 0.5 }
+    },
+    vertexShader: `
+      varying vec3 vNormal;
+      varying vec3 vView;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vNormal = normalize(mat3(modelMatrix) * normal);
+        vView = normalize(cameraPosition - wp.xyz);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }`,
+    fragmentShader: `
+      uniform vec3 rimColor;
+      uniform float rimPower;
+      uniform float rimStrength;
+      varying vec3 vNormal;
+      varying vec3 vView;
+      void main() {
+        float f = pow(1.0 - abs(dot(normalize(vNormal), normalize(vView))), rimPower);
+        gl_FragColor = vec4(rimColor * f * rimStrength, 1.0);
+      }`,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  })
+);
+rimMesh.position.y = GLOBE_CY;
+pagodaGlobe.add(rimMesh);
+
+// townhouse ring: the lane between houses 2 and 3 is the temple approach —
+// the torii stands there, the cranes work its gravel, and the random snow
+// mounds need to know where it is so they never bury anything
+const HOUSE_N = 7;
+const ALLEY_A = ((2 / HOUSE_N) * Math.PI * 2 + 0.35 + (3 / HOUSE_N) * Math.PI * 2 + 0.35) / 2;
+const CRANE_SPOTS = [[0, 2.36], [0.09, 2.52], [-0.08, 2.58]]; // [angle offset, radius]
+
+// ---------------------------------------------------------------- snow floor inside
+const snowMat = new THREE.MeshStandardMaterial({
+  color: 0xeaf2ff, roughness: 0.85, metalness: 0, envMapIntensity: 0.3
+});
+{
+  const floor = new THREE.Mesh(new THREE.CylinderGeometry(3.34, 3.2, 0.32, 48), snowMat);
+  floor.position.y = FLOOR_Y - 0.16;
+  floor.receiveShadow = true;
+  pagodaGlobe.add(floor);
+
+  const berm = new THREE.Mesh(new THREE.TorusGeometry(3.3, 0.17, 16, 64), snowMat);
+  berm.rotation.x = Math.PI / 2;
+  berm.position.y = FLOOR_Y - 0.02;
+  berm.receiveShadow = true;
+  pagodaGlobe.add(berm);
+
+  // soft snow mounds — kept clear of the cranes' approach so they can
+  // never spawn half-buried in a drift
+  for (let i = 0; i < 14; i++) {
+    const r = 0.16 + Math.random() * 0.22;
+    let mx = 0, mz = 0, ok = false;
+    for (let tries = 0; tries < 24 && !ok; tries++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = 1.5 + Math.random() * 1.6;
+      mx = Math.cos(a) * d;
+      mz = Math.sin(a) * d;
+      ok = CRANE_SPOTS.every(([da, rad]) => {
+        const dx = mx - Math.cos(ALLEY_A + da) * rad;
+        const dz = mz - Math.sin(ALLEY_A + da) * rad;
+        return dx * dx + dz * dz > (r + 0.25) * (r + 0.25);
+      });
+    }
+    if (!ok) continue; // nowhere clear left: skip this mound
+    const mound = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), snowMat);
+    mound.scale.y = 0.32;
+    mound.position.set(mx, FLOOR_Y + r * 0.1, mz);
+    mound.receiveShadow = true;
+    pagodaGlobe.add(mound);
+  }
+
+  // raked sand courtyard around the pagoda: pale sand, a kerb of packed
+  // snow, comb ridges left in circles, and two rocks raked around
+  const sandMat = new THREE.MeshStandardMaterial({ color: 0xd8dfd0, roughness: 0.95, envMapIntensity: 0.2 });
+  const plaza = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.75, 0.05, 48), sandMat);
+  plaza.position.y = FLOOR_Y + 0.02;
+  plaza.receiveShadow = true;
+  pagodaGlobe.add(plaza);
+  const ridgeMat = new THREE.MeshStandardMaterial({ color: 0xbcc6ba, roughness: 1, envMapIntensity: 0.15 });
+  for (const rr of [1.02, 1.26, 1.5, 1.7]) {
+    const ridge = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.011, 5, 80), ridgeMat);
+    ridge.rotation.x = Math.PI / 2;
+    ridge.position.y = FLOOR_Y + 0.05;
+    pagodaGlobe.add(ridge);
+  }
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x5b6169, roughness: 0.9, envMapIntensity: 0.2 });
+  for (const [a, d, s] of [[2.6, 1.36, 0.15], [0.62, 1.56, 0.11]]) {
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), rockMat);
+    rock.position.set(Math.cos(a) * d, FLOOR_Y + s * 0.55, Math.sin(a) * d);
+    rock.rotation.set(Math.random(), Math.random() * 3, Math.random());
+    rock.scale.y = 0.75;
+    rock.castShadow = true; rock.receiveShadow = true;
+    pagodaGlobe.add(rock);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(s * 0.8, 10, 8), snowMat);
+    cap.scale.y = 0.34;
+    cap.position.set(rock.position.x, FLOOR_Y + s * 1.02, rock.position.z);
+    pagodaGlobe.add(cap);
+  }
+}
+
+// ---------------------------------------------------------------- courtyard
+const windowMats = [];     // { mat, phase, base }
+const chimneyTops = [];    // THREE.Object3D markers for smoke
+const lanternLights = [];  // paper lanterns: { mat, phase, base, group }
+const windBells = [];      // furin hung off the eaves, swung in the loop
+
+const WALL_COLORS = [0xf2e9d8, 0xd9cbb2, 0xa8b4bc, 0x8a7f70, 0xe8dcc2, 0x6f7d86, 0xf0dcb8];
+const ROOF_COLORS = [0x3c4250, 0x333a46, 0x464048, 0x2f3540, 0x3a3f4a, 0x2b313b, 0x444a56];
+
+function makeHouse(w, h, d, wallColor, roofColor) {
+  const g = new THREE.Group();
+  const wallMat = new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.8, envMapIntensity: 0.15 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.72, envMapIntensity: 0.2 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x4a2e1a, roughness: 0.7, envMapIntensity: 0.15 });
+  const tileMat = new THREE.MeshStandardMaterial({ color: 0x22262f, roughness: 0.65, envMapIntensity: 0.25 });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+  body.position.y = h / 2;
+  body.castShadow = true; body.receiveShadow = true;
+  g.add(body);
+
+  // dark eave board: reads as the tile roof overhanging the plaster
+  const eave = new THREE.Mesh(new THREE.BoxGeometry(w * 1.18, 0.035, d * 1.2), tileMat);
+  eave.position.y = h - 0.02;
+  eave.castShadow = true;
+  g.add(eave);
+
+  const roof = new THREE.Mesh(roofGeo(d * 1.1, 0.42, w * 1.14), roofMat);
+  roof.position.y = h;
+  roof.castShadow = true;
+  g.add(roof);
+
+  // snow cap on the roof
+  const snowCap = new THREE.Mesh(roofGeo(d * 1.14, 0.26, w * 1.18), snowMat);
+  snowCap.position.y = h + 0.17;
+  snowCap.castShadow = true;
+  g.add(snowCap);
+
+  // ridge beam with a carved end tile (onigawara) at each gable
+  const ridge = new THREE.Mesh(new THREE.BoxGeometry(w * 1.2, 0.05, 0.07), tileMat);
+  ridge.position.y = h + 0.44;
+  ridge.castShadow = true;
+  g.add(ridge);
+  for (const s of [-1, 1]) {
+    const og = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.08, 0.1), tileMat);
+    og.position.set(s * w * 0.6, h + 0.45, 0);
+    og.rotation.y = s * 0.18;
+    g.add(og);
+  }
+
+  // chimney + snow cap
+  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.34, 0.13),
+    new THREE.MeshStandardMaterial({ color: 0x6b4a3a, roughness: 0.85 }));
+  chimney.position.set(w * 0.28, h + 0.26, -d * 0.22);
+  chimney.castShadow = true;
+  g.add(chimney);
+  const chimSnow = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.045, 0.16), snowMat);
+  chimSnow.position.set(w * 0.28, h + 0.44, -d * 0.22);
+  g.add(chimSnow);
+  const marker = new THREE.Object3D();
+  marker.position.set(w * 0.28, h + 0.48, -d * 0.22);
+  g.add(marker);
+  chimneyTops.push(marker);
+
+  // engawa: a lacquered step at the door
+  const engawa = new THREE.Mesh(new THREE.BoxGeometry(w * 0.62, 0.035, 0.14),
+    new THREE.MeshStandardMaterial({ color: 0x7d3324, roughness: 0.6, envMapIntensity: 0.25 }));
+  engawa.position.set(0, 0.02, d / 2 + 0.07);
+  engawa.castShadow = true;
+  g.add(engawa);
+
+  // sliding door (front, +z) with a lattice of mullions
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.3, 0.03), woodMat);
+  door.position.set(0, 0.15, d / 2 + 0.012);
+  g.add(door);
+  const shoji = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.24, 0.012),
+    new THREE.MeshStandardMaterial({ color: 0xe9e2cf, roughness: 0.9, envMapIntensity: 0.2 }));
+  shoji.position.set(0, 0.16, d / 2 + 0.028);
+  g.add(shoji);
+  for (let i = 0; i < 3; i++) {
+    const mull = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.24, 0.008), woodMat);
+    mull.position.set(-0.05 + i * 0.05, 0.16, d / 2 + 0.036);
+    g.add(mull);
+  }
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 8),
+    new THREE.MeshStandardMaterial({ color: 0xd8a94f, metalness: 0.9, roughness: 0.3 }));
+  knob.position.set(0.075, 0.15, d / 2 + 0.034);
+  g.add(knob);
+
+  // glowing windows
+  function window_(x, y, z, ry) {
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.22, 0.015), woodMat);
+    frame.position.set(x, y, z);
+    frame.rotation.y = ry;
+    g.add(frame);
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x201a10, emissive: 0xffb45e, emissiveIntensity: 2.2, roughness: 0.4
+    });
+    const pane = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.17, 0.02), mat);
+    pane.position.set(x, y, z);
+    pane.rotation.y = ry;
+    // nudge the pane out along the (rotated) normal so it sits in front of the frame
+    const n = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), ry);
+    pane.position.addScaledVector(n, 0.006);
+    g.add(pane);
+    windowMats.push({ mat, phase: Math.random() * 10, base: 2.2 });
+  }
+  window_(-w * 0.28, h * 0.58, d / 2 + 0.008, 0);
+  window_( w * 0.28, h * 0.58, d / 2 + 0.008, 0);
+  window_( w / 2 + 0.008, h * 0.55, 0, Math.PI / 2);
+  window_(-w / 2 - 0.008, h * 0.55, 0, -Math.PI / 2);
+
+  return g;
+}
+
+// seven townhouses ringing the courtyard
+const houseRefs = [];
+for (let i = 0; i < HOUSE_N; i++) {
+  const a = (i / HOUSE_N) * Math.PI * 2 + 0.35;
+  const w = 0.75 + Math.random() * 0.2;
+  const h = 0.5 + Math.random() * 0.13;
+  const d = 0.6 + Math.random() * 0.1;
+  const house = makeHouse(w, h, d, WALL_COLORS[i % WALL_COLORS.length], ROOF_COLORS[i % ROOF_COLORS.length]);
+  house.position.set(Math.cos(a) * 2.35, VILLAGE_Y, Math.sin(a) * 2.35);
+  faceCentre(house, a);
+  pagodaGlobe.add(house);
+  houseRefs.push({ group: house, w, h, d, angle: a });
+}
+
+// ---------------------------------------------------------------- the pagoda
+// A five-storied tower: lacquered bodies, tiled roofs whose eaves flare out
+// and sweep up at the four corner tips, and a bronze sorin (finial) on top.
+//
+// The roof is a custom surface, because a square pyramid gives straight eaves
+// and reads as a tent. u walks the square's perimeter, v runs from the eave
+// line up to a truncated top. The surface is pushed outwards near the eave so
+// the profile goes concave — steep under the top, shallow out to the tips —
+// and a height bump peaked on the corners lifts just the tips.
+const FLARE = 0.18;
+function pagodaRoofGeo(eaveHalf, topHalf, rise, lift, seg = 14, vStart = 0, vEnd = 1) {
+  const sides = [
+    [[-eaveHalf, -eaveHalf], [ eaveHalf, -eaveHalf]],
+    [[ eaveHalf, -eaveHalf], [ eaveHalf,  eaveHalf]],
+    [[ eaveHalf,  eaveHalf], [-eaveHalf,  eaveHalf]],
+    [[-eaveHalf,  eaveHalf], [-eaveHalf, -eaveHalf]]
+  ];
+  const perim = u => {
+    const k = Math.min(3, Math.floor(u * 4));
+    const f = u * 4 - k;
+    const A = sides[k][0], B = sides[k][1];
+    return [A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f];
+  };
+  const cols = seg * 4, rows = 9;
+  const pos = [], uv = [], idx = [];
+  for (let j = 0; j <= rows; j++) {
+    const v = vStart + (vEnd - vStart) * (j / rows);
+    const shrink = 1 - v + (topHalf / eaveHalf) * v;   // taper to a flat top, not an apex
+    const flare = 1 + FLARE * (1 - v) * (1 - v);       // the eave overhang
+    for (let i = 0; i < cols; i++) {
+      const u = i / cols;
+      const p = perim(u);
+      // 1 on a corner tip, 0 mid-span, peaked so only the tips sweep up
+      const cw = Math.pow(Math.abs(Math.cos(Math.PI * u * 4)), 2.6);
+      pos.push(
+        p[0] * shrink * flare,
+        rise * v + lift * cw * (1 - v) * (1 - v),
+        p[1] * shrink * flare
+      );
+      uv.push(u, v);
+    }
+  }
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      const a = j * cols + i, b = j * cols + (i + 1) % cols;
+      const c = (j + 1) * cols + i, e = (j + 1) * cols + (i + 1) % cols;
+      idx.push(a, c, b, b, c, e);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+const goldMat = new THREE.MeshStandardMaterial({
+  color: 0xd8a94f, metalness: 0.92, roughness: 0.26, envMapIntensity: 1.0
+});
+const lacquerMat = new THREE.MeshStandardMaterial({ color: 0x8e2f22, roughness: 0.6, envMapIntensity: 0.3 });
+const tileSlabMat = new THREE.MeshStandardMaterial({
+  color: 0x2b303a, roughness: 0.7, envMapIntensity: 0.35, side: THREE.DoubleSide
+});
+const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x35251a, roughness: 0.8, envMapIntensity: 0.2 });
+
+// reach is the distance from the axis to a roof's corner tip; the eave square
+// is derived from it so the flare lands exactly on that tip.
+const TIERS = [
+  { body: 0.52, wall: 0.62, reach: 1.42, rise: 0.30, lift: 0.17 },
+  { body: 0.44, wall: 0.46, reach: 1.18, rise: 0.26, lift: 0.14 },
+  { body: 0.37, wall: 0.40, reach: 0.97, rise: 0.22, lift: 0.12 },
+  { body: 0.31, wall: 0.34, reach: 0.79, rise: 0.19, lift: 0.10 },
+  { body: 0.25, wall: 0.30, reach: 0.63, rise: 0.17, lift: 0.09 }
+];
+TIERS.forEach(t => { t.eaveHalf = t.reach / (Math.SQRT2 * (1 + FLARE)); });
+
+// height of a tier's roof surface above its own base, at a given horizontal
+// distance from the axis measured along a diagonal. Along a diagonal the
+// corner weight is 1 everywhere, so the surface is the same two terms the
+// geometry uses and the radius is monotonic in v — a couple of dozen
+// bisections lands on it. Used to seat the cat exactly on the tile.
+function roofSurfaceY(t, topHalf, dist) {
+  const k = topHalf / t.eaveHalf;
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 26; i++) {
+    const mid = (lo + hi) / 2;
+    const r = t.eaveHalf * Math.SQRT2 * (1 - mid + k * mid) * (1 + FLARE * (1 - mid) * (1 - mid));
+    if (r > dist) lo = mid; else hi = mid;
+  }
+  const v = (lo + hi) / 2;
+  return t.rise * v + t.lift * (1 - v) * (1 - v);
+}
+
+const pagoda = new THREE.Group();
+pagoda.position.set(0, VILLAGE_Y, 0);
+pagodaGlobe.add(pagoda);
+let sorinY = 0;
+{
+  // two stone steps
+  for (let i = 0; i < 2; i++) {
+    const step = new THREE.Mesh(
+      new THREE.BoxGeometry(1.72 - i * 0.24, 0.13, 1.72 - i * 0.24),
+      new THREE.MeshStandardMaterial({ color: 0x9aa1a6, roughness: 0.9, envMapIntensity: 0.2 })
+    );
+    step.position.y = 0.065 + i * 0.13;
+    step.castShadow = true; step.receiveShadow = true;
+    pagoda.add(step);
+  }
+
+  let y = 0.26; // top of the steps
+  for (let i = 0; i < TIERS.length; i++) {
+    const t = TIERS[i];
+    const topHalf = (i < TIERS.length - 1 ? TIERS[i + 1].body * 0.95 : 0.09);
+    t.topHalf = topHalf;
+    t.baseY = y; // the tier group's height, so roofSurfaceY can be used later
+    const tier = new THREE.Group();
+    tier.position.y = y;
+    pagoda.add(tier);
+
+    // body, its plinth, the bracketed cornice the eaves sit on, gold posts
+    const body = new THREE.Mesh(new THREE.BoxGeometry(t.body * 2, t.wall, t.body * 2), lacquerMat);
+    body.position.y = t.wall / 2;
+    body.castShadow = true; body.receiveShadow = true;
+    tier.add(body);
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(t.body * 2.14, 0.05, t.body * 2.14), darkWoodMat);
+    plinth.position.y = 0.025;
+    tier.add(plinth);
+    const cornice = new THREE.Mesh(new THREE.BoxGeometry(t.body * 2.22, 0.055, t.body * 2.22), darkWoodMat);
+    cornice.position.y = t.wall - 0.02;
+    cornice.castShadow = true;
+    tier.add(cornice);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.022, t.wall, 0.022), goldMat);
+      post.position.set(sx * t.body, t.wall / 2, sz * t.body);
+      tier.add(post);
+    }
+
+    // shoji panels: these carry the courtyard's window flicker
+    const panes = i === 0 ? [[0, -1], [0, 1], [1, 0], [3, 0]] : [[1, -0.45], [3, 0.45]];
+    for (const [face, off] of panes) {
+      const ry = face * Math.PI / 2;
+      const nx = Math.sin(ry), nz = Math.cos(ry);
+      const px = nx * (t.body + 0.008), pz = nz * (t.body + 0.008);
+      const wx = nz * t.body * off, wz = -nx * t.body * off;
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.15, t.wall * 0.62, 0.012), darkWoodMat);
+      frame.position.set(px + wx, t.wall * 0.5, pz + wz);
+      frame.rotation.y = ry;
+      tier.add(frame);
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0x241a10, emissive: 0xffb45e,
+        emissiveIntensity: i === 0 ? 2.6 : 1.9, roughness: 0.4
+      });
+      const pane = new THREE.Mesh(
+        new THREE.BoxGeometry(0.11, t.wall * (i === 0 ? 0.5 : 0.44), 0.014), mat);
+      pane.position.set(px + wx, t.wall * (i === 0 ? 0.48 : 0.52), pz + wz);
+      pane.rotation.y = ry;
+      const n = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), ry);
+      pane.position.addScaledVector(n, 0.006);
+      tier.add(pane);
+      windowMats.push({ mat, phase: Math.random() * 10, base: i === 0 ? 2.6 : 1.9 });
+    }
+    // the ground floor's door stands open onto the approach
+    if (i === 0) {
+      const doorway = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.44, 0.02),
+        new THREE.MeshStandardMaterial({ color: 0x2a1810, roughness: 0.9 }));
+      doorway.position.set(0, 0.22, t.body + 0.012);
+      tier.add(doorway);
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.045, 0.06), goldMat);
+      lintel.position.set(0, 0.46, t.body + 0.02);
+      tier.add(lintel);
+    }
+
+    // tiled roof, snow load on the upper faces, a flat top for the next tier
+    const roof = new THREE.Mesh(
+      pagodaRoofGeo(t.eaveHalf, topHalf, t.rise, t.lift), tileSlabMat);
+    roof.position.y = t.wall;
+    roof.castShadow = true; roof.receiveShadow = true;
+    tier.add(roof);
+    const snowRoof = new THREE.Mesh(
+      pagodaRoofGeo(t.eaveHalf * 0.985, topHalf * 0.9, t.rise * 1.02, t.lift * 0.92, 12, 0.16, 1),
+      snowMat);
+    snowRoof.position.y = t.wall + 0.015;
+    snowRoof.castShadow = true;
+    tier.add(snowRoof);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(topHalf * 2.15, 0.04, topHalf * 2.15), darkWoodMat);
+    cap.position.y = t.wall + t.rise + 0.02;
+    tier.add(cap);
+
+    // furin on each swept tip — the animate loop swings them on their cords.
+    // The one corner tier two uses is left bare: the cat sits there.
+    for (let c = 0; c < 4; c++) {
+      if (i === 1 && c === 0) continue;
+      const ang = Math.PI / 4 + c * Math.PI / 2;
+      const bellGroup = new THREE.Object3D();
+      bellGroup.position.set(
+        Math.cos(ang) * t.reach, t.wall + t.lift - 0.012, Math.sin(ang) * t.reach);
+      bellGroup.userData.phase = Math.random() * 6.28;
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.05, 4), darkWoodMat);
+      cord.position.y = -0.025;
+      bellGroup.add(cord);
+      const bell = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 6), goldMat);
+      bell.position.y = -0.062;
+      bell.scale.y = 0.85;
+      bellGroup.add(bell);
+      tier.add(bellGroup);
+      windBells.push(bellGroup);
+    }
+
+    t.eaveY = y + t.wall;         // the eave line, used to seat the cat
+    y += t.wall + t.rise + 0.04;
+  }
+
+  // sorin: base jewel, nine rings, water-flower, flame. It is the tree
+  // topper's replacement — same slow spin, same breathing glow.
+  sorinY = y;
+  const sorin = new THREE.Group();
+  sorin.position.y = y;
+  pagoda.add(sorin);
+  const bronze = new THREE.MeshStandardMaterial({
+    color: 0x9a7b46, metalness: 0.85, roughness: 0.35, envMapIntensity: 0.9
+  });
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.036, 0.94, 10), bronze);
+  shaft.position.y = 0.47;
+  shaft.castShadow = true;
+  sorin.add(shaft);
+  const baseJewel = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 10), bronze);
+  baseJewel.position.y = 0.03;
+  sorin.add(baseJewel);
+  for (let i = 0; i < 9; i++) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.072 - i * 0.004, 0.011, 6, 20), bronze);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.15 + i * 0.055;
+    ring.castShadow = true;
+    sorin.add(ring);
+  }
+  const suien = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.06, 12), bronze);
+  suien.position.y = 0.7;
+  sorin.add(suien);
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.09, 8), bronze);
+  flame.position.y = 0.985;
+  sorin.add(flame);
+}
+
+// the jewel on the sorin: the one emissive part up there, so the bloom picks
+// it out as the high point of the whole scene
+const finial = new THREE.Mesh(
+  new THREE.SphereGeometry(0.052, 14, 12),
+  new THREE.MeshStandardMaterial({
+    color: 0xffe6a8, emissive: 0xffc24a, emissiveIntensity: 3.2,
+    metalness: 0.3, roughness: 0.25, envMapIntensity: 1
+  })
+);
+finial.position.y = sorinY + 0.83;
+pagoda.add(finial);
+
+// ---------------------------------------------------------------- torii on the approach
+{
+  const torii = new THREE.Group();
+  const verm = new THREE.MeshStandardMaterial({ color: 0xb03a2c, roughness: 0.55, envMapIntensity: 0.35 });
+  const blackMat = new THREE.MeshStandardMaterial({ color: 0x1d1f26, roughness: 0.6, envMapIntensity: 0.3 });
+  for (const s of [-1, 1]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.062, 1.0, 12), verm);
+    post.position.set(s * 0.42, 0.5, 0);
+    post.castShadow = true;
+    torii.add(post);
+    const shoe = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.07, 12), blackMat);
+    shoe.position.set(s * 0.42, 0.035, 0);
+    torii.add(shoe);
+    const snowRing = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.078, 0.03, 12), snowMat);
+    snowRing.position.set(s * 0.42, 0.088, 0);
+    torii.add(snowRing);
+  }
+  const nuki = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.07, 0.075), verm);
+  nuki.position.y = 0.78;
+  nuki.castShadow = true;
+  torii.add(nuki);
+  const strut = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.16, 0.06), verm);
+  strut.position.y = 0.88;
+  torii.add(strut);
+  // kasagi: two stacked beams, the upper one sweeping up at the ends
+  const kasagiLower = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.06, 0.11), blackMat);
+  kasagiLower.position.y = 0.98;
+  kasagiLower.castShadow = true;
+  torii.add(kasagiLower);
+  const kasagi = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.075, 0.13), blackMat);
+  kasagi.position.y = 1.05;
+  kasagi.castShadow = true;
+  torii.add(kasagi);
+  for (const s of [-1, 1]) {
+    const horn = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.07, 0.13), blackMat);
+    horn.position.set(s * 0.72, 1.09, 0);
+    horn.rotation.z = s * 0.26;
+    torii.add(horn);
+    const hornSnow = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 0.14), snowMat);
+    hornSnow.position.set(s * 0.74, 1.135, 0);
+    hornSnow.rotation.z = s * 0.26;
+    torii.add(hornSnow);
+  }
+  const snowBeam = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.035, 0.12), snowMat);
+  snowBeam.position.y = 1.094;
+  torii.add(snowBeam);
+
+  torii.position.set(Math.cos(ALLEY_A) * 2.86, VILLAGE_Y, Math.sin(ALLEY_A) * 2.86);
+  faceCentre(torii, ALLEY_A);
+  pagodaGlobe.add(torii);
+
+  // three flat stepping stones from the gate in towards the pagoda
+  for (let i = 0; i < 3; i++) {
+    const d = 2.44 - i * 0.26;
+    const a = ALLEY_A + 0.14;
+    const stone = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.13, 0.12, 0.03, 7),
+      new THREE.MeshStandardMaterial({ color: 0x8d949a, roughness: 0.92, envMapIntensity: 0.2 })
+    );
+    stone.position.set(Math.cos(a) * d, FLOOR_Y + 0.055, Math.sin(a) * d);
+    stone.rotation.y = Math.random() * 3;
+    stone.receiveShadow = true;
+    pagodaGlobe.add(stone);
+  }
+}
+
+// ---------------------------------------------------------------- cat on an eave
+// white-and-tan longhair sitting on the swept corner of the second roof,
+// watching the approach
+function makeCat() {
+  const g = new THREE.Group();
+  const white = new THREE.MeshStandardMaterial({ color: 0xf6f1e7, roughness: 0.9, envMapIntensity: 0.15 });
+  const tan = new THREE.MeshStandardMaterial({ color: 0xd9a866, roughness: 0.9, envMapIntensity: 0.15 });
+
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.09, 14, 10), white);
+  body.scale.set(1, 1.3, 1);
+  body.position.y = 0.11;
+  body.castShadow = true;
+  g.add(body);
+
+  // tan patches + fluffy chest ruff
+  const patch1 = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), tan);
+  patch1.position.set(-0.05, 0.17, -0.05);
+  patch1.scale.set(1, 1.2, 1);
+  g.add(patch1);
+  const patch2 = new THREE.Mesh(new THREE.SphereGeometry(0.038, 10, 8), tan);
+  patch2.position.set(0.03, 0.3, 0.02);
+  g.add(patch2);
+  const ruff = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), white);
+  ruff.position.set(0, 0.1, 0.06);
+  ruff.scale.set(1, 1.1, 0.9);
+  g.add(ruff);
+
+  const head = new THREE.Group();
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), white);
+  head.add(skull);
+  for (const s of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.045, 8), white);
+    ear.position.set(s * 0.032, 0.05, 0);
+    ear.rotation.z = s * -0.25;
+    head.add(ear);
+    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.01, 0.025, 6), tan);
+    inner.position.set(s * 0.032, 0.048, 0.008);
+    head.add(inner);
+  }
+  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8), white);
+  muzzle.position.set(0, -0.015, 0.045);
+  head.add(muzzle);
+  const nose = new THREE.Mesh(
+    new THREE.SphereGeometry(0.008, 8, 6),
+    new THREE.MeshStandardMaterial({ color: 0xe88a9a, roughness: 0.5 })
+  );
+  nose.position.set(0, -0.005, 0.07);
+  head.add(nose);
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1a1c22, roughness: 0.3 });
+  for (const s of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), eyeMat);
+    eye.position.set(s * 0.024, 0.012, 0.048);
+    head.add(eye);
+  }
+  head.position.set(0, 0.27, 0.02);
+  g.add(head);
+
+  // front paws
+  for (const s of [-1, 1]) {
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.05, 4, 8), white);
+    leg.position.set(s * 0.035, 0.05, 0.05);
+    g.add(leg);
+  }
+
+  // bushy tail curling around the haunches, tan tip
+  const tail = new THREE.Group();
+  const sizes = [0.034, 0.03, 0.026, 0.022];
+  for (let i = 0; i < sizes.length; i++) {
+    const a = 0.15 + i * 0.42; // arc from behind round to the right side
+    const r = 0.105;
+    const s = new THREE.Mesh(
+      new THREE.SphereGeometry(sizes[i], 10, 8),
+      i === sizes.length - 1 ? tan : white
+    );
+    s.position.set(Math.sin(a) * r, 0.05 + i * 0.012, -Math.cos(a) * r - 0.02);
+    tail.add(s);
+  }
+  g.add(tail);
+
+  g.userData.head = head;
+  g.userData.tail = tail;
+  return g;
+}
+const cat = makeCat();
+{
+  // perch it on the swept-up corner tip of tier two's roof, just inboard of
+  // the furin. Two reasons the spot is out on the tip rather than mid-slope:
+  // the snow layer stops short of the tips, so the cat is a white cat on dark
+  // tile instead of a white cat on a white roof, and the corner lifts it clear
+  // of the eave shadow. A patch of the same dark wood as the cornices grounds
+  // it on the curved surface.
+  const t = TIERS[1];
+  const corner = Math.PI / 4;
+  // sit it a little inboard of the tip so the furin hangs beside the cat
+  // rather than directly behind its head from the follow-cam's angle
+  const d = t.reach * 0.8;
+  const surf = dd => t.baseY + roofSurfaceY(t, t.topHalf, dd);
+  const slope = Math.atan2(surf(d - 0.05) - surf(d + 0.05), 0.1);
+  // a square slab, tilted about the horizontal axis across the diagonal, so
+  // its normal follows the roof surface up the corner
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.022, 0.2), darkWoodMat);
+  pad.position.set(Math.cos(corner) * d, surf(d) + 0.012, Math.sin(corner) * d);
+  pad.quaternion.setFromAxisAngle(
+    new THREE.Vector3(-Math.sin(corner), 0, Math.cos(corner)), -slope);
+  pad.receiveShadow = true;
+  pagoda.add(pad);
+  cat.position.set(pad.position.x, pad.position.y + 0.02, pad.position.z);
+  cat.quaternion.copy(pad.quaternion);
+  cat.rotateY(corner + 0.55); // three-quarter on, looking down at the approach
+}
+pagoda.add(cat);
+
+// ---------------------------------------------------------------- the lanky neighbour
+// brown / tan / white long cat, sprawled out along a townhouse ridge
+function makeLankyCat() {
+  const g = new THREE.Group();
+  const white = new THREE.MeshStandardMaterial({ color: 0xf6f1e7, roughness: 0.9, envMapIntensity: 0.15 });
+  const brown = new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 0.9, envMapIntensity: 0.15 });
+  const tan = new THREE.MeshStandardMaterial({ color: 0xc99a5b, roughness: 0.9, envMapIntensity: 0.15 });
+  // a stripe is just a flattened sphere laid across the surface
+  const stripe = (x, y, z, sx, sy, sz, mat) => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), mat || brown);
+    m.scale.set(sx, sy, sz);
+    m.position.set(x, y, z);
+    return m;
+  };
+
+  // long, low torso
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), white);
+  body.scale.set(1.9, 0.75, 0.85);
+  body.position.y = 0.075;
+  body.castShadow = true;
+  g.add(body);
+
+  // chest + shoulders: bridge between torso and head so it can never float
+  const chest = new THREE.Mesh(new THREE.SphereGeometry(0.062, 12, 10), white);
+  chest.scale.set(1.15, 1.0, 0.95);
+  chest.position.set(0.125, 0.1, 0);
+  chest.castShadow = true;
+  g.add(chest);
+
+  // tabby stripes across the back, following the torso curve
+  const backY = x => 0.075 + 0.0675 * Math.sqrt(Math.max(0, 1 - (x / 0.171) ** 2));
+  for (const x of [-0.09, -0.03, 0.03, 0.09]) {
+    g.add(stripe(x, backY(x) - 0.012, 0, 0.016, 0.02, 0.07));
+  }
+
+  // head, overlapping the chest so the neck is solid
+  const head = new THREE.Group();
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), tan);
+  skull.scale.set(1.05, 0.95, 0.95);
+  head.add(skull);
+  for (const dx of [-0.014, 0.01]) { // two stripes over the crown
+    head.add(stripe(dx, 0.042, 0, 0.009, 0.012, 0.044));
+  }
+  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 8), white);
+  muzzle.position.set(0.048, -0.014, 0);
+  head.add(muzzle);
+  const nose = new THREE.Mesh(
+    new THREE.SphereGeometry(0.007, 8, 6),
+    new THREE.MeshStandardMaterial({ color: 0xb06068, roughness: 0.5 })
+  );
+  nose.position.set(0.071, -0.006, 0);
+  head.add(nose);
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1a1c22, roughness: 0.3 });
+  for (const s of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), eyeMat);
+    eye.position.set(0.036, 0.016, s * 0.026);
+    head.add(eye);
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.04, 8), brown);
+    ear.position.set(-0.012, 0.05, s * 0.03);
+    ear.rotation.z = -0.3;
+    ear.rotation.x = s * 0.25;
+    head.add(ear);
+  }
+  head.position.set(0.185, 0.15, 0);
+  g.add(head);
+
+  // front legs stretched forward, splayed
+  for (const s of [-1, 1]) {
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.013, 0.09, 4, 8), white);
+    leg.rotation.z = Math.PI / 2 - 0.15;
+    leg.position.set(0.15, 0.035, s * 0.045);
+    g.add(leg);
+    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.017, 8, 6), white);
+    paw.position.set(0.205, 0.035, s * 0.045);
+    g.add(paw);
+  }
+  // rear thigh + splayed foot (sploing)
+  for (const s of [-1, 1]) {
+    const thigh = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), tan);
+    thigh.scale.set(1.15, 0.9, 1.0);
+    thigh.position.set(-0.11, 0.075, s * 0.02);
+    thigh.castShadow = true;
+    g.add(thigh);
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.08, 4, 8), tan);
+    leg.rotation.x = s * 1.35;
+    leg.rotation.z = 0.5;
+    leg.position.set(-0.1, 0.04, s * 0.07);
+    g.add(leg);
+  }
+
+  // long lanky tail with ringed stripes, brown tip
+  const tail = new THREE.Group();
+  const tailMats = [tan, white, brown, white, brown];
+  let tx = -0.16, tz = 0;
+  for (let i = 0; i < tailMats.length; i++) {
+    tx -= 0.042;
+    tz += (i % 2 ? 0.012 : -0.008);
+    const s = new THREE.Mesh(new THREE.SphereGeometry(0.026 - i * 0.003, 10, 8), tailMats[i]);
+    s.position.set(tx, 0.055 - i * 0.006, tz);
+    tail.add(s);
+  }
+  g.add(tail);
+
+  g.userData.head = head;
+  g.userData.tail = tail;
+  g.userData.body = body;
+  return g;
+}
+const cat2 = makeLankyCat();
+const cat2Host = houseRefs[5];
+cat2.position.set(0, cat2Host.h + 0.41, 0);
+cat2.rotation.y = 0.08;
+cat2Host.group.add(cat2);
+
+// ---------------------------------------------------------------- cranes
+// three red-crowned cranes on the approach, standing watch under the gate
+function makeCrane(scale) {
+  const g = new THREE.Group();
+  const white = new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 0.88, envMapIntensity: 0.15 });
+  const black = new THREE.MeshStandardMaterial({ color: 0x1b1d24, roughness: 0.75, envMapIntensity: 0.2 });
+  const crown = new THREE.MeshStandardMaterial({
+    color: 0xc0392b, roughness: 0.6, emissive: 0x4a1010, emissiveIntensity: 0.35
+  });
+  const legMat = new THREE.MeshStandardMaterial({ color: 0x4b4f57, roughness: 0.7, envMapIntensity: 0.2 });
+
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.085, 14, 12), white);
+  body.scale.set(0.92, 0.85, 1.25);
+  body.position.y = 0.3;
+  body.castShadow = true;
+  g.add(body);
+
+  // folded wings sweeping back into a black tail fan
+  for (const s of [-1, 1]) {
+    const wing = new THREE.Mesh(new THREE.SphereGeometry(0.062, 12, 10), white);
+    wing.scale.set(0.42, 0.72, 1.15);
+    wing.position.set(s * 0.055, 0.32, -0.01);
+    g.add(wing);
+  }
+  const fan = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), black);
+  fan.scale.set(0.72, 0.5, 0.9);
+  fan.position.set(0, 0.34, -0.085);
+  fan.rotation.x = -0.45;
+  g.add(fan);
+
+  // long neck, kinked forward, and a dagger bill
+  const headG = new THREE.Group();
+  const neck = new THREE.Mesh(new THREE.CapsuleGeometry(0.019, 0.15, 4, 8), white);
+  neck.position.set(0, 0.085, 0.012);
+  neck.rotation.x = -0.18;
+  headG.add(neck);
+  // black collar on the neck, black nape, and the red crown the species is
+  // named for — it has to sit clear of the skull or it just reads as a bald head
+  const collar = new THREE.Mesh(new THREE.SphereGeometry(0.021, 8, 6), black);
+  collar.scale.set(1.1, 1.0, 1.1);
+  collar.position.set(0, 0.132, 0.004);
+  headG.add(collar);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), white);
+  skull.scale.set(1, 0.95, 1.15);
+  skull.position.set(0, 0.185, 0.022);
+  headG.add(skull);
+  const nape = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), black);
+  nape.scale.set(1, 0.8, 0.9);
+  nape.position.set(0, 0.188, -0.006);
+  headG.add(nape);
+  const red = new THREE.Mesh(new THREE.SphereGeometry(0.017, 10, 8), crown);
+  red.scale.set(1.25, 0.4, 1.05);
+  red.position.set(0, 0.212, 0.024);
+  headG.add(red);
+  const bill = new THREE.Mesh(new THREE.ConeGeometry(0.009, 0.085, 6), legMat);
+  bill.rotation.x = Math.PI / 2 + 0.08;
+  bill.position.set(0, 0.18, 0.085);
+  headG.add(bill);
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x14161c, roughness: 0.3 });
+  for (const s of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 8, 6), eyeMat);
+    eye.position.set(s * 0.016, 0.194, 0.044);
+    headG.add(eye);
+  }
+  headG.position.set(0, 0.34, 0.055);
+  g.add(headG);
+
+  // stilt legs
+  for (const s of [-1, 1]) {
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.009, 0.16, 6), white);
+    thigh.position.set(s * 0.026, 0.19, 0.01);
+    g.add(thigh);
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.006, 0.15, 6), legMat);
+    shin.position.set(s * 0.03, 0.075, 0.005);
+    g.add(shin);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.008, 0.055), legMat);
+    foot.position.set(s * 0.03, 0.004, 0.03);
+    g.add(foot);
+  }
+  g.scale.setScalar(scale);
+  g.userData.head = headG;
+  return g;
+}
+const cranes = [];
+{
+  const scales = [1.05, 0.92, 0.86];
+  const gaits = ['preen', 'watch', 'preen'];
+  for (let i = 0; i < CRANE_SPOTS.length; i++) {
+    const cr = makeCrane(scales[i]);
+    const ang = ALLEY_A + CRANE_SPOTS[i][0];
+    const rad = CRANE_SPOTS[i][1];
+    cr.position.set(Math.cos(ang) * rad, VILLAGE_Y, Math.sin(ang) * rad);
+    cr.rotation.y = Math.random() * Math.PI * 2;
+    cr.userData.phase = Math.random() * 10;
+    cr.userData.gait = gaits[i];
+    pagodaGlobe.add(cr);
+    cranes.push(cr);
+  }
+}
+
+// ---------------------------------------------------------------- stone lanterns
+// kasuga-doro: a slab foot, a ringed post, a fire box with a window on each
+// face, and a flared stone cap that borrows the pagoda's own roof surface.
+// These take the place of the street lamps and carry the same point lights.
+const lampLights = [];
+{
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x8d948c, roughness: 0.92, envMapIntensity: 0.2 });
+  const stoneDark = new THREE.MeshStandardMaterial({ color: 0x6e756e, roughness: 0.95, envMapIntensity: 0.15 });
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / HOUSE_N + 0.35;
+    const lan = new THREE.Group();
+
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.1, 0.05, 8), stoneDark);
+    foot.position.y = 0.025;
+    foot.castShadow = true; foot.receiveShadow = true;
+    lan.add(foot);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.04, 0.4, 8), stoneMat);
+    post.position.y = 0.25;
+    post.castShadow = true;
+    lan.add(post);
+    for (const yy of [0.2, 0.36]) {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.011, 6, 16), stoneDark);
+      band.rotation.x = Math.PI / 2;
+      band.position.y = yy;
+      lan.add(band);
+    }
+    const platform = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.06, 0.045, 8), stoneMat);
+    platform.position.y = 0.48;
+    platform.castShadow = true;
+    lan.add(platform);
+
+    // fire box with a window punched on each of the four faces
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.115, 0.115), stoneMat);
+    box.position.y = 0.56;
+    box.castShadow = true;
+    lan.add(box);
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x332211, emissive: 0xffb066, emissiveIntensity: 3, roughness: 0.4
+    });
+    for (let f = 0; f < 4; f++) {
+      const ry = f * Math.PI / 2;
+      const pane = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.072, 0.012), mat);
+      pane.position.set(Math.sin(ry) * 0.06, 0.56, Math.cos(ry) * 0.06);
+      pane.rotation.y = ry;
+      lan.add(pane);
+    }
+    windowMats.push({ mat, phase: Math.random() * 10, base: 3 });
+
+    // cap: same flared, corner-swept surface as the pagoda roofs, in stone
+    const capMat = new THREE.MeshStandardMaterial({
+      color: 0x7d847c, roughness: 0.9, envMapIntensity: 0.2, side: THREE.DoubleSide
+    });
+    const cap = new THREE.Mesh(pagodaRoofGeo(0.085 / (Math.SQRT2 * (1 + FLARE)), 0.028, 0.062, 0.034, 8), capMat);
+    cap.position.y = 0.625;
+    cap.castShadow = true;
+    lan.add(cap);
+    const snowCap = new THREE.Mesh(
+      pagodaRoofGeo(0.083 / (Math.SQRT2 * (1 + FLARE)), 0.026, 0.058, 0.03, 8, 0.2, 1), snowMat);
+    snowCap.position.y = 0.64;
+    lan.add(snowCap);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), stoneMat);
+    knob.position.y = 0.7;
+    knob.scale.y = 0.8;
+    lan.add(knob);
+
+    const pl = new THREE.PointLight(0xffb066, 2.4, 3.2, 2);
+    pl.position.y = 0.56;
+    lan.add(pl);
+    lampLights.push(pl);
+
+    lan.position.set(Math.cos(a) * 1.66, VILLAGE_Y, Math.sin(a) * 1.66);
+    lan.rotation.y = Math.random() * 0.6 - 0.3;
+    pagodaGlobe.add(lan);
+  }
+}
+
+// ---------------------------------------------------------------- paper lanterns
+// chochin ringing the pagoda on the raked sand — the courtyard's colour, and
+// they breathe with the same twinkle loop the fairy lights had
+{
+  const cols = [0xd94b3f, 0xe8dcc2, 0xf0c040, 0xb03a2c, 0xe8dcc2, 0xd94b3f, 0xf0c040, 0xc23b3b, 0xe8dcc2];
+  const capMat = new THREE.MeshStandardMaterial({ color: 0x2a2118, roughness: 0.7, envMapIntensity: 0.3 });
+  const ribMat = new THREE.MeshStandardMaterial({ color: 0xb9a888, roughness: 0.85, envMapIntensity: 0.2 });
+  for (let i = 0; i < cols.length; i++) {
+    const a = (i / cols.length) * Math.PI * 2 + 0.18;
+    const d = 1.18 + (i % 3) * 0.14;
+    const g = new THREE.Group();
+
+    const col = cols[i];
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x181008, emissive: col, emissiveIntensity: 2, roughness: 0.55
+    });
+    const paper = new THREE.Mesh(new THREE.SphereGeometry(0.072, 14, 12), mat);
+    paper.scale.set(1, 1.18, 1);
+    paper.position.y = 0.1;
+    paper.castShadow = true;
+    g.add(paper);
+    for (const yy of [0.055, 0.1, 0.145]) {
+      const rib = new THREE.Mesh(new THREE.TorusGeometry(0.071 - Math.abs(yy - 0.1) * 0.28, 0.004, 4, 18), ribMat);
+      rib.rotation.x = Math.PI / 2;
+      rib.position.y = yy;
+      g.add(rib);
+    }
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.022, 10), capMat);
+    top.position.y = 0.185;
+    g.add(top);
+    const bottom = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.02, 10), capMat);
+    bottom.position.y = 0.018;
+    g.add(bottom);
+    const hook = new THREE.Mesh(new THREE.TorusGeometry(0.014, 0.004, 4, 10), capMat);
+    hook.position.y = 0.203;
+    g.add(hook);
+    const tassel = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.04, 6),
+      new THREE.MeshStandardMaterial({ color: 0xb03a2c, roughness: 0.8 }));
+    tassel.position.y = -0.002;
+    tassel.rotation.x = Math.PI;
+    g.add(tassel);
+    const snowHood = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), snowMat);
+    snowHood.scale.set(1, 0.32, 1);
+    snowHood.position.y = 0.18;
+    g.add(snowHood);
+
+    g.position.set(Math.cos(a) * d, VILLAGE_Y + 0.05, Math.sin(a) * d);
+    g.rotation.y = Math.random() * Math.PI * 2;
+    g.userData.base = mat.emissiveIntensity;
+    g.userData.phase = Math.random() * 10;
+    pagodaGlobe.add(g);
+    lanternLights.push({ mat, group: g, phase: Math.random() * 10, base: 2 });
+  }
+}
+
+// ---------------------------------------------------------------- snowman in a straw hat
+{
+  const sm = new THREE.Group();
+  const white = snowMat;
+  const bottom = new THREE.Mesh(new THREE.SphereGeometry(0.17, 18, 14), white);
+  bottom.position.y = 0.15; bottom.castShadow = true;
+  const middle = new THREE.Mesh(new THREE.SphereGeometry(0.12, 18, 14), white);
+  middle.position.y = 0.36; middle.castShadow = true;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.085, 18, 14), white);
+  head.position.y = 0.52; head.castShadow = true;
+  sm.add(bottom, middle, head);
+
+  const coal = new THREE.MeshStandardMaterial({ color: 0x14161c, roughness: 0.4 });
+  for (const s of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), coal);
+    eye.position.set(s * 0.03, 0.55, 0.072);
+    sm.add(eye);
+  }
+  for (let i = 0; i < 3; i++) {
+    const btn = new THREE.Mesh(new THREE.SphereGeometry(0.013, 8, 6), coal);
+    btn.position.set(0, 0.42 - i * 0.07, 0.115 - i * 0.012);
+    sm.add(btn);
+  }
+  const nose = new THREE.Mesh(
+    new THREE.ConeGeometry(0.018, 0.09, 8),
+    new THREE.MeshStandardMaterial({ color: 0xe8722e, roughness: 0.6 })
+  );
+  nose.rotation.x = Math.PI / 2;
+  nose.position.set(0, 0.52, 0.12);
+  sm.add(nose);
+
+  const stick = new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.9 });
+  for (const s of [-1, 1]) {
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.006, 0.3, 6), stick);
+    arm.position.set(s * 0.16, 0.4, 0);
+    arm.rotation.z = s * 1.05;
+    sm.add(arm);
+  }
+  const scarf = new THREE.Mesh(
+    new THREE.TorusGeometry(0.088, 0.024, 10, 20),
+    new THREE.MeshStandardMaterial({ color: 0xc23b3b, roughness: 0.8 })
+  );
+  scarf.rotation.x = Math.PI / 2;
+  scarf.position.y = 0.45;
+  sm.add(scarf);
+
+  // kasa: a conical straw hat, snowed on, tilted over the coal eyes
+  const kasa = new THREE.Mesh(
+    new THREE.ConeGeometry(0.15, 0.075, 20, 1, true),
+    new THREE.MeshStandardMaterial({
+      color: 0xc2a05a, roughness: 0.9, envMapIntensity: 0.2, side: THREE.DoubleSide
+    })
+  );
+  kasa.position.y = 0.615;
+  kasa.rotation.x = -0.16;
+  kasa.castShadow = true;
+  sm.add(kasa);
+  const kasaSnow = new THREE.Mesh(new THREE.ConeGeometry(0.115, 0.055, 20), snowMat);
+  kasaSnow.position.y = 0.655;
+  kasaSnow.rotation.x = -0.16;
+  sm.add(kasaSnow);
+  const crown = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6),
+    new THREE.MeshStandardMaterial({ color: 0x8a6f38, roughness: 0.9 }));
+  crown.position.y = 0.685;
+  sm.add(crown);
+
+  const a = 3.95;
+  sm.position.set(Math.cos(a) * 1.5, VILLAGE_Y, Math.sin(a) * 1.5);
+  faceCentre(sm, a + Math.PI); // face away from centre, towards the tree side
+  sm.rotation.y += 0.6;
+  pagodaGlobe.add(sm);
+}
+
+// ---------------------------------------------------------------- pines, plum, bamboo fence, stone bench
+{
+  const pineMat = new THREE.MeshStandardMaterial({ color: 0x274a3a, roughness: 0.85, envMapIntensity: 0.1 });
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3018, roughness: 0.9 });
+  // Japanese black pine: a leaning trunk carrying flat, weather-clip pads
+  const spots = [[0.45, 2.95], [1.55, 3.0], [2.55, 2.92], [5.25, 3.0], [5.85, 2.9], [3.1, 3.05]];
+  for (const [a, d] of spots) {
+    const t = new THREE.Group();
+    const h = 0.55 + Math.random() * 0.35;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, h * 0.62, 8), trunkMat);
+    trunk.position.y = h * 0.31;
+    trunk.rotation.z = (Math.random() - 0.5) * 0.24;
+    trunk.castShadow = true;
+    t.add(trunk);
+    for (let i = 0; i < 3; i++) {
+      const r = (0.26 - i * 0.055) * (h / 0.7);
+      const pad = new THREE.Mesh(new THREE.ConeGeometry(r, h * 0.2, 12), pineMat);
+      pad.scale.y = 0.62;
+      pad.position.set((Math.random() - 0.5) * 0.05, h * 0.42 + i * h * 0.2, (Math.random() - 0.5) * 0.05);
+      pad.castShadow = true;
+      t.add(pad);
+      const dust = new THREE.Mesh(new THREE.SphereGeometry(r * 0.55, 8, 6), snowMat);
+      dust.scale.y = 0.3;
+      dust.position.set(pad.position.x, pad.position.y + h * 0.07, pad.position.z);
+      t.add(dust);
+    }
+    t.position.set(Math.cos(a) * d, VILLAGE_Y, Math.sin(a) * d);
+    pagodaGlobe.add(t);
+  }
+
+  // one winter plum by the approach: bare dark branches, red blossoms, snow
+  {
+    const plum = new THREE.Group();
+    const bark = new THREE.MeshStandardMaterial({ color: 0x3a2b20, roughness: 0.9 });
+    const bloom = new THREE.MeshStandardMaterial({
+      color: 0xd4566a, roughness: 0.7, emissive: 0x3a0d14, emissiveIntensity: 0.3, envMapIntensity: 0.3
+    });
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 0.42, 8), bark);
+    stem.position.y = 0.21;
+    stem.castShadow = true;
+    plum.add(stem);
+    for (let i = 0; i < 7; i++) {
+      const dir = (i / 7) * Math.PI * 2 + 0.4;
+      const len = 0.2 + Math.random() * 0.16;
+      const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.016, len, 6), bark);
+      branch.position.set(
+        Math.cos(dir) * len * 0.42, 0.4 + len * 0.34, Math.sin(dir) * len * 0.42);
+      branch.rotation.z = -Math.cos(dir) * 0.95;
+      branch.rotation.x = Math.sin(dir) * 0.95;
+      branch.castShadow = true;
+      plum.add(branch);
+      for (let k = 0; k < 3; k++) {
+        const f = 0.4 + k * 0.28;
+        const b = new THREE.Mesh(new THREE.SphereGeometry(0.017, 8, 6), bloom);
+        b.position.set(
+          Math.cos(dir) * len * f,
+          0.4 + len * (0.34 + f * 0.42),
+          Math.sin(dir) * len * f);
+        plum.add(b);
+      }
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), snowMat);
+      tip.scale.y = 0.35;
+      tip.position.set(Math.cos(dir) * len * 0.95, 0.4 + len * 0.82, Math.sin(dir) * len * 0.95);
+      plum.add(tip);
+    }
+    plum.position.set(Math.cos(ALLEY_A + 0.42) * 2.2, VILLAGE_Y, Math.sin(ALLEY_A + 0.42) * 2.2);
+    pagodaGlobe.add(plum);
+  }
+
+  // bamboo fence arc
+  const bambooMat = new THREE.MeshStandardMaterial({ color: 0xa8965f, roughness: 0.8, envMapIntensity: 0.2 });
+  const lashMat = new THREE.MeshStandardMaterial({ color: 0x2f2a22, roughness: 0.9 });
+  const a0 = 3.55, a1 = 4.65, posts = 8;
+  const pts = [];
+  for (let i = 0; i < posts; i++) {
+    const a = a0 + (i / (posts - 1)) * (a1 - a0);
+    const p = new THREE.Vector3(Math.cos(a) * 3.0, VILLAGE_Y, Math.sin(a) * 3.0);
+    pts.push(p);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.36, 7), bambooMat);
+    post.position.set(p.x, VILLAGE_Y + 0.18, p.z);
+    post.castShadow = true;
+    pagodaGlobe.add(post);
+    // one node ring mid-span, and a snow cap on the cut end
+    const node = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.005, 4, 10), lashMat);
+    node.rotation.x = Math.PI / 2;
+    node.position.set(p.x, VILLAGE_Y + 0.2, p.z);
+    pagodaGlobe.add(node);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 6), snowMat);
+    cap.scale.y = 0.34;
+    cap.position.set(p.x, VILLAGE_Y + 0.365, p.z);
+    pagodaGlobe.add(cap);
+  }
+  for (let i = 0; i < posts - 1; i++) {
+    const A = pts[i], B = pts[i + 1];
+    const len = A.distanceTo(B);
+    for (const yy of [0.12, 0.28]) {
+      const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, len, 6), bambooMat);
+      rail.position.set((A.x + B.x) / 2, VILLAGE_Y + yy, (A.z + B.z) / 2);
+      rail.rotation.z = Math.PI / 2;
+      rail.rotation.y = Math.atan2(B.z - A.z, B.x - A.x);
+      rail.castShadow = true;
+      pagodaGlobe.add(rail);
+    }
+  }
+
+  // stone bench facing the pagoda
+  const bench = new THREE.Group();
+  const slabMat = new THREE.MeshStandardMaterial({ color: 0x949a92, roughness: 0.92, envMapIntensity: 0.2 });
+  const legMat = new THREE.MeshStandardMaterial({ color: 0x7e847d, roughness: 0.94, envMapIntensity: 0.2 });
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.05, 0.22), slabMat);
+  seat.position.y = 0.19; seat.castShadow = true; seat.receiveShadow = true;
+  const seatSnow = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.03, 0.18), snowMat);
+  seatSnow.position.y = 0.225;
+  bench.add(seat, seatSnow);
+  for (const s of [-1, 1]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.17, 0.2), legMat);
+    leg.position.set(s * 0.19, 0.085, 0);
+    leg.castShadow = true;
+    bench.add(leg);
+  }
+  const ba = 2.05;
+  bench.position.set(Math.cos(ba) * 1.52, VILLAGE_Y, Math.sin(ba) * 1.52);
+  faceCentre(bench, ba);
+  pagodaGlobe.add(bench);
+}
+
+// ---------------------------------------------------------------- fox
+// a kitsune trotting a loop around the courtyard, between the lanterns and
+// the townhouses: white-tipped brush, black stockings, snow-shedding ears
+const fox = new THREE.Group();
+const foxParts = { legs: [], ears: [], tail: [] };
+{
+  const fur = new THREE.MeshStandardMaterial({ color: 0xc9682e, roughness: 0.9, envMapIntensity: 0.15 });
+  const cream = new THREE.MeshStandardMaterial({ color: 0xf1e6d2, roughness: 0.9, envMapIntensity: 0.15 });
+  const sock = new THREE.MeshStandardMaterial({ color: 0x241d1a, roughness: 0.85, envMapIntensity: 0.15 });
+
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), fur);
+  body.scale.set(0.82, 0.8, 1.4);
+  body.position.y = 0.13;
+  body.castShadow = true;
+  fox.add(body);
+  const chest = new THREE.Mesh(new THREE.SphereGeometry(0.062, 12, 10), cream);
+  chest.scale.set(0.85, 0.9, 1);
+  chest.position.set(0, 0.115, 0.075);
+  fox.add(chest);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.062, 14, 10), fur);
+  head.scale.set(0.95, 0.9, 1);
+  head.position.set(0, 0.21, 0.13);
+  head.castShadow = true;
+  fox.add(head);
+  // pointed muzzle with a cream blaze, then a black nose bead
+  const muzzle = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.075, 10), cream);
+  muzzle.rotation.x = Math.PI / 2 + 0.1;
+  muzzle.position.set(0, 0.196, 0.185);
+  fox.add(muzzle);
+  const nose = new THREE.Mesh(
+    new THREE.SphereGeometry(0.011, 8, 6),
+    new THREE.MeshStandardMaterial({ color: 0x1a1c22, roughness: 0.4 })
+  );
+  nose.position.set(0, 0.192, 0.222);
+  fox.add(nose);
+  for (const s of [-1, 1]) {
+    // tall triangular ears, dark on the back
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.075, 8), fur);
+    ear.position.set(s * 0.042, 0.275, 0.1);
+    ear.rotation.z = s * -0.22;
+    ear.rotation.x = -0.12;
+    fox.add(ear);
+    foxParts.ears.push(ear);
+    const back = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.05, 6), sock);
+    back.position.set(s * 0.042, 0.272, 0.086);
+    back.rotation.z = s * -0.22;
+    back.rotation.x = -0.12;
+    fox.add(back);
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), cream);
+    cheek.scale.set(0.8, 0.8, 0.7);
+    cheek.position.set(s * 0.042, 0.19, 0.14);
+    fox.add(cheek);
+    const eye = new THREE.Mesh(
+      new THREE.SphereGeometry(0.011, 8, 6),
+      new THREE.MeshStandardMaterial({ color: 0x2a1c12, roughness: 0.3 })
+    );
+    eye.position.set(s * 0.033, 0.225, 0.176);
+    fox.add(eye);
+  }
+
+  // four legs with dark stockings, swung in diagonal pairs by updateFox
+  const legGeo = new THREE.CapsuleGeometry(0.015, 0.055, 4, 8);
+  for (const [s, z, i] of [[-1, 0.08, 0], [1, 0.08, 1], [-1, -0.08, 2], [1, -0.08, 3]]) {
+    const leg = new THREE.Mesh(legGeo, fur);
+    leg.position.set(s * 0.05, 0.045, z);
+    leg.userData.phase = (i % 2) * Math.PI; // diagonal gait
+    fox.add(leg);
+    foxParts.legs.push(leg);
+    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.017, 8, 6), sock);
+    foot.position.set(s * 0.05, 0.014, z + 0.006);
+    fox.add(foot);
+    foxParts.legs.push(foot);
+    foot.userData.phase = leg.userData.phase;
+    foot.userData.isFoot = true;
+  }
+
+  // the brush: a chain of spheres that swells, then tapers to a white tip
+  const brush = [0.045, 0.056, 0.062, 0.05, 0.038];
+  for (let i = 0; i < brush.length; i++) {
+    const f = i / (brush.length - 1);
+    const s = new THREE.Mesh(
+      new THREE.SphereGeometry(brush[i], 10, 8),
+      i === brush.length - 1 ? cream : fur
+    );
+    s.position.set(0, 0.15 + f * 0.1, -0.15 - f * 0.11);
+    s.castShadow = true;
+    fox.add(s);
+    foxParts.tail.push(s);
+    s.userData.f = f;
+  }
+  fox.scale.setScalar(1.05);
+  pagodaGlobe.add(fox);
+}
+const FOX_RADIUS = 1.85;
+const FOX_SPEED = 0.42;
+function updateFox(t) {
+  const a = t * FOX_SPEED; // angular speed around the courtyard
+  const trot = t * 7.2;
+  const bob = Math.abs(Math.sin(trot)) * 0.012;
+  fox.position.set(
+    Math.cos(a) * FOX_RADIUS,
+    VILLAGE_Y + bob,
+    Math.sin(a) * FOX_RADIUS
+  );
+  fox.rotation.y = -a; // face the direction of travel
+  fox.rotation.x = Math.sin(trot) * 0.03;
+  for (const leg of foxParts.legs) {
+    const swing = Math.sin(trot + leg.userData.phase) * (leg.userData.isFoot ? 0 : 0.42);
+    leg.rotation.x = leg.userData.isFoot ? swing * 0.5 : swing;
+  }
+  // the brush carries on behind: each segment lags the one before it
+  for (const s of foxParts.tail) {
+    s.position.x = Math.sin(trot * 0.5 - s.userData.f * 1.6) * 0.05 * (0.3 + s.userData.f);
+    s.position.y = 0.15 + s.userData.f * 0.1 + Math.sin(trot * 0.5 - s.userData.f * 1.2) * 0.012;
+  }
+  for (let i = 0; i < foxParts.ears.length; i++) {
+    foxParts.ears[i].rotation.x = -0.12 + Math.sin(t * 3.1 + i * 1.9) * 0.07;
+  }
+}
+
+// ---------------------------------------------------------------- snowfall inside the globe
+const snowSystems = [];
+function makeSnow(count, size, speedMin, speedMax) {
+  const pos = new Float32Array(count * 3);
+  const data = [];
+  const centre = new THREE.Vector3(0, GLOBE_CY, 0);
+  function respawn(i) {
+    // uniform inside the sphere: radius never changes while a flake falls
+    // (the vortex only rotates), so respawning at the narrow top would
+    // starve the edges over time — respawning anywhere keeps the fill
+    // uniform at every height, walls included, for as long as it runs
+    const y = 1.7 + Math.random() * 7.75;
+    const maxR = Math.sqrt(Math.max(0.04, 4.68 * 4.68 - (y - GLOBE_CY) * (y - GLOBE_CY)));
+    const a = Math.random() * Math.PI * 2;
+    const r = Math.sqrt(Math.random()) * maxR * 0.985;
+    pos[i * 3] = Math.cos(a) * r;
+    pos[i * 3 + 1] = y;
+    pos[i * 3 + 2] = Math.sin(a) * r;
+    data[i] = {
+      speed: speedMin + Math.random() * (speedMax - speedMin),
+      phase: Math.random() * Math.PI * 2,
+      swayF: 0.6 + Math.random() * 1.6
+    };
+  }
+  for (let i = 0; i < count; i++) respawn(i);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  // opaque + alphaTest so the flakes survive the glass transmission pass
+  const mat = new THREE.PointsMaterial({
+    map: snowTex, color: 0xf2f6ff, size, sizeAttenuation: true,
+    alphaTest: 0.3
+  });
+  const points = new THREE.Points(geo, mat);
+  pagodaGlobe.add(points);
+  const sys = { pos, data, geo, count, respawn, centre };
+  snowSystems.push(sys);
+  return sys;
+}
+makeSnow(2800, 0.16, 0.22, 0.5);
+makeSnow(800, 0.28, 0.16, 0.38);
+
+const FLOOR_LIMIT = FLOOR_Y + 0.06;
+function updateSnow(dt, t, energy) {
+  const v = new THREE.Vector3();
+  for (const sys of snowSystems) {
+    const { pos, data, count, respawn } = sys;
+    for (let i = 0; i < count; i++) {
+      const d = data[i];
+      let x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+      const rr = Math.hypot(x, z); // distance from the globe axis
+      // ambient vortex: a slow differential spin (faster near the axis) so
+      // the cloud is always circulating, like currents in a real globe;
+      // clicking the globe adds a burst on top of it
+      const w = 0.10 + 0.22 * Math.max(0, 1 - rr / 4.7) + energy * 1.6;
+      const a = w * dt;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const nx = x * ca - z * sa;
+      z = x * sa + z * ca;
+      x = nx;
+      // fall steadily, but get lifted up the middle column while swirled
+      y -= d.speed * dt;
+      if (energy > 0.01) {
+        y += energy * dt * (0.55 + 0.9 * Math.max(0, 1 - rr / 4.7));
+        // and spread towards the glass while the storm is up
+        if (rr > 1e-4) {
+          const push = energy * 0.35 * dt;
+          x += (x / rr) * push;
+          z += (z / rr) * push;
+        }
+      }
+      x += Math.sin(t * d.swayF + d.phase) * (0.05 + energy * 0.35) * dt;
+      z += Math.cos(t * d.swayF * 0.8 + d.phase * 1.7) * (0.05 + energy * 0.35) * dt;
+      v.set(x, y - GLOBE_CY, z);
+      if (v.lengthSq() > 4.72 * 4.72) {
+        v.setLength(4.72);
+        x = v.x; y = v.y + GLOBE_CY; z = v.z;
+      }
+      if (y < FLOOR_LIMIT) { respawn(i); }
+      else { pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z; }
+    }
+    sys.geo.attributes.position.needsUpdate = true;
+  }
+}
+
+// ---------------------------------------------------------------- chimney smoke
+const smokePuffs = [];
+{
+  const chimneys = [chimneyTops[0], chimneyTops[2], chimneyTops[5]];
+  const wp = new THREE.Vector3();
+  for (const chim of chimneys) {
+    chim.updateWorldMatrix(true, false);
+    chim.getWorldPosition(wp);
+    for (let i = 0; i < 5; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: smokeTex, color: 0xb8c2d4, transparent: true,
+        opacity: 0, depthWrite: false
+      });
+      const spr = new THREE.Sprite(mat);
+      pagodaGlobe.add(spr);
+      smokePuffs.push({ spr, mat, base: wp.clone(), phase: i / 5 + Math.random() * 0.1 });
+    }
+  }
+}
+function updateSmoke(t) {
+  for (const p of smokePuffs) {
+    const prog = (t * 0.16 + p.phase) % 1;
+    p.spr.position.set(
+      p.base.x + Math.sin(prog * 7 + p.phase * 9) * 0.05,
+      p.base.y + prog * 0.6,
+      p.base.z + Math.cos(prog * 5 + p.phase * 7) * 0.04
+    );
+    const s = 0.07 + prog * 0.24;
+    p.spr.scale.set(s, s, 1);
+    p.mat.opacity = Math.sin(Math.PI * prog) * 0.38;
+  }
+}
+
+// ---------------------------------------------------------------- quality tiers
+const QUALITY_LEVELS = {
+  low:    { ratio: 0.75, bloom: false, shadows: 0,    transmission: false },
+  medium: { ratio: 1.0,  bloom: true,  shadows: 1024, transmission: true  },
+  high:   { ratio: 2.0,  bloom: true,  shadows: 2048, transmission: true  }
+};
+let quality = 'high';
+// one button toggling between the cheap and the full tier
+const Q_ORDER = ['low', 'high'];
+const Q_LABEL = { low: 'Low', medium: 'Med', high: 'High' };
+const qBtn = document.getElementById('quality-btn');
+
+function applyQuality(name) {
+  if (!QUALITY_LEVELS[name]) return;
+  quality = name;
+  const q = QUALITY_LEVELS[name];
+
+  const ratio = Math.min(window.devicePixelRatio || 1, q.ratio);
+  renderer.setPixelRatio(ratio);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setPixelRatio(ratio);
+  composer.setSize(window.innerWidth, window.innerHeight);
+
+  composer.passes = [renderPass];
+  if (q.bloom) composer.passes.push(bloom);
+  composer.passes.push(outputPass);
+
+  moonLight.castShadow = q.shadows > 0;
+  if (q.shadows > 0 && moonLight.shadow.mapSize.x !== q.shadows) {
+    if (moonLight.shadow.map) { moonLight.shadow.map.dispose(); moonLight.shadow.map = null; }
+    moonLight.shadow.mapSize.set(q.shadows, q.shadows);
+  }
+
+  glass.material = q.transmission ? glassMat : cheapGlass;
+
+  // label shows the current tier; title previews what the next click gives
+  const next = Q_ORDER[(Q_ORDER.indexOf(name) + 1) % Q_ORDER.length];
+  qBtn.textContent = '⚙ ' + Q_LABEL[name];
+  qBtn.title = 'Quality: ' + Q_LABEL[name] + ' — click to switch to ' + Q_LABEL[next];
+}
+
+// pick a sensible default: software renderers get the cheap path,
+// touch devices get a lighter tier, otherwise go by CPU core count
+function detectQuality() {
+  try {
+    const gl = renderer.getContext();
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    const gpu = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : '';
+    if (/swiftshader|llvmpipe|softpipe|software/i.test(gpu)) return 'low';
+  } catch (e) { /* no info, fall through */ }
+  const cores = navigator.hardwareConcurrency || 4;
+  if (matchMedia('(pointer: coarse)').matches) return cores >= 6 ? 'medium' : 'low';
+  if (cores >= 8) return 'high';
+  return 'medium';
+}
+
+// phone-friendly hint text
+if (matchMedia('(pointer: coarse)').matches) {
+  const hint = document.getElementById('hint');
+  if (hint) hint.textContent = 'drag to orbit · pinch to zoom · tap the globe to swirl the snow';
+}
+
+qBtn.addEventListener('click', () =>
+  applyQuality(Q_ORDER[(Q_ORDER.indexOf(quality) + 1) % Q_ORDER.length]));
+applyQuality(detectQuality());
+
+// ---------------------------------------------------------------- snow density
+// user-controlled, independent of the quality tiers: cycles on click
+const SNOW_LEVELS = [
+  { name: 'Off',    frac: 0    },
+  { name: 'Light',  frac: 0.25 },
+  { name: 'Snow',   frac: 0.75 },
+  { name: 'Heavy',  frac: 1    }
+];
+let snowLevel = 2;
+const snowBtn = document.getElementById('snow');
+function applySnow() {
+  const lvl = SNOW_LEVELS[snowLevel];
+  for (const sys of snowSystems) {
+    sys.geo.setDrawRange(0, Math.floor(sys.count * lvl.frac));
+  }
+  snowBtn.textContent = '❄ ' + lvl.name;
+}
+snowBtn.addEventListener('click', () => {
+  snowLevel = (snowLevel + 1) % SNOW_LEVELS.length;
+  applySnow();
+});
+applySnow();
+
+// ---------------------------------------------------------------- click to swirl the snow
+let energy = 0;
+let downX = 0, downY = 0, downT = 0;
+renderer.domElement.addEventListener('pointerdown', e => {
+  downX = e.clientX; downY = e.clientY; downT = performance.now();
+});
+renderer.domElement.addEventListener('pointerup', e => {
+  const dx = e.clientX - downX, dy = e.clientY - downY;
+  if (dx * dx + dy * dy < 36 && performance.now() - downT < 350) {
+    energy = Math.min(1, energy + 0.9);
+  }
+});
+
+// ---------------------------------------------------------------- music
+// A music-box loop synthesised with Web Audio — no audio files, and it only
+// starts on a user gesture so autoplay policies are happy. The tune is an
+// original figure on the miyako-bushi scale (A B♭ C D E G), the colour that
+// reads as "temple" on a music box, and the low note landing on the first
+// beat of every bar doubles as the hall bell.
+const NOTE_FREQ = {
+  E3: 164.81, G3: 196.00, A3: 220.00,
+  C4: 261.63, D4: 293.66, E4: 329.63, G4: 392.00, A4: 440.00,
+  C5: 523.25, D5: 587.33
+};
+// [note, beats] — eight bars of 4/4, then a breath before the loop repeats
+const MELODY = [
+  ['E4', 1], ['G4', 1], ['A4', 2],
+  ['C5', 1], ['A4', 1], ['G4', 2],
+  ['E4', 1], ['G4', 1], ['E4', 1], ['D4', 1],
+  ['C4', 4],
+  ['D4', 1], ['E4', 1], ['G4', 2],
+  ['A4', 1], ['G4', 1], ['E4', 1], ['D4', 1],
+  ['C4', 1], ['D4', 1], ['E4', 2],
+  ['D4', 2], ['C4', 2],
+  [null, 4]
+];
+const BASS_PER_BAR = [
+  'A3', 'A3', 'E3', 'A3', 'A3', 'E3', 'G3', 'A3'
+];
+const BEAT = 0.42; // seconds per quarter note
+
+let musicOn = false, musicCtx = null, musicTimer = null, musicMaster = null;
+
+function bell(ctx, out, freq, t, dur, gain) {
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(gain, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(1.6, dur + 0.9));
+  g.connect(out);
+  const o1 = ctx.createOscillator();
+  o1.type = 'sine';
+  o1.frequency.value = freq;
+  const o2 = ctx.createOscillator();
+  o2.type = 'sine';
+  o2.frequency.value = freq * 2; // quiet octave partial = music-box sparkle
+  const g2 = ctx.createGain();
+  g2.gain.value = 0.35;
+  o1.connect(g);
+  o2.connect(g2);
+  g2.connect(g);
+  o1.start(t); o2.start(t);
+  o1.stop(t + 4); o2.stop(t + 4);
+}
+
+function scheduleTune(ctx, out, t0) {
+  let t = t0, total = 0;
+  for (const [note, beats] of MELODY) {
+    if (total % 4 === 0) {
+      const bar = Math.floor(total / 4) % BASS_PER_BAR.length;
+      bell(ctx, out, NOTE_FREQ[BASS_PER_BAR[bar]], t, 2, 0.16);
+    }
+    if (note) bell(ctx, out, NOTE_FREQ[note], t, beats * BEAT, 0.4);
+    t += beats * BEAT;
+    total += beats;
+  }
+  return t;
+}
+
+function playLoop(ctx) {
+  const end = scheduleTune(ctx, musicMaster, ctx.currentTime + 0.15);
+  musicTimer = setTimeout(() => {
+    if (musicOn && musicCtx === ctx) playLoop(ctx);
+  }, Math.max(0, (end - ctx.currentTime) * 1000));
+}
+
+function startMusic() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  musicCtx = new AC();
+  musicMaster = musicCtx.createGain();
+  musicMaster.gain.value = 0.5;
+  musicMaster.connect(musicCtx.destination);
+  // gentle echo for a cosy, roomy feel
+  const delay = musicCtx.createDelay(1);
+  delay.delayTime.value = 0.28;
+  const fb = musicCtx.createGain();
+  fb.gain.value = 0.22;
+  const wet = musicCtx.createGain();
+  wet.gain.value = 0.18;
+  musicMaster.connect(delay);
+  delay.connect(fb);
+  fb.connect(delay);
+  delay.connect(wet);
+  wet.connect(musicCtx.destination);
+  musicOn = true;
+  playLoop(musicCtx);
+}
+
+function stopMusic() {
+  musicOn = false;
+  clearTimeout(musicTimer);
+  if (musicCtx) { const c = musicCtx; musicCtx = null; c.close(); }
+}
+
+const musicBtn = document.getElementById('music');
+musicBtn.addEventListener('click', () => {
+  if (musicOn) stopMusic();
+  else startMusic();
+  musicBtn.classList.toggle('active', musicOn);
+});
+
+// ---------------------------------------------------------------- animal cameras
+// follow-cam modes: the fox trots its loop, the cat sits on the eave.
+// Clicking the same button again releases back to free orbit.
+let camMode = null;
+let returnPose = null;
+let returning = false;
+const camButtons = {
+  fox: document.getElementById('cam-fox'),
+  cat: document.getElementById('cam-cat'),
+  crane: document.getElementById('cam-crane')
+};
+const camTarget = new THREE.Vector3();
+const camDesired = new THREE.Vector3();
+const camPos = new THREE.Vector3();
+const camDir = new THREE.Vector3();
+
+// The follow-cams stand back a comfortable distance on wide screens and pull
+// further back on narrow ones: portrait phones have a much smaller horizontal
+// field of view, and without the extra distance the long cat gets cropped.
+const BASE_FOV = 45;
+let targetFov = BASE_FOV;
+
+// distance that frames a subject with half-extents (hw, hh), capped so the
+// camera never pulls back into the pagoda
+function camFrameDist(hw, hh, base, max) {
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  const vHalf = THREE.MathUtils.degToRad(BASE_FOV / 2);
+  const hHalf = Math.atan(Math.tan(vHalf) * aspect);
+  const fit = 1.2 * Math.max(hw / Math.tan(hHalf), hh / Math.tan(vHalf));
+  return Math.min(Math.max(base, fit), max);
+}
+
+// if the distance cap still leaves the subject too big for the frame, widen
+// the lens instead (never past 75°, which would start to look fisheye)
+function camFrameFov(hw, hh, dist) {
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  const fovV = THREE.MathUtils.radToDeg(2 * Math.atan(hh / dist));
+  const fovH = THREE.MathUtils.radToDeg(2 * Math.atan(hw / dist / aspect));
+  return Math.min(Math.max(BASE_FOV, fovV, fovH), 75);
+}
+
+function setCamMode(mode) {
+  const wasFree = camMode === null;
+  if (mode === 'cat') {
+    // click cycles: free orbit -> eave cat -> lanky cat -> free orbit
+    camMode = camMode === 'cat' ? 'cat2' : camMode === 'cat2' ? null : 'cat';
+  } else {
+    camMode = camMode === mode ? null : mode;
+  }
+  if (wasFree && camMode !== null) {
+    // remember the free view so releasing the cam can glide home
+    returnPose = { pos: camera.position.clone(), target: controls.target.clone() };
+  }
+  for (const k in camButtons) {
+    const on = k === 'cat' ? (camMode === 'cat' || camMode === 'cat2') : camMode === k;
+    camButtons[k].classList.toggle('active', on);
+  }
+  controls.enabled = false;
+  controls.autoRotate = false;
+  if (camMode === null) {
+    // release: glide back to the saved view instead of stranding the target
+    returning = returnPose !== null;
+    if (!returning) controls.enabled = true;
+    targetFov = BASE_FOV; // and the lens goes back to normal
+  }
+}
+for (const k in camButtons) {
+  camButtons[k].addEventListener('click', () => setCamMode(k));
+}
+
+function updateAnimalCamera(t, dt) {
+  let hw, hh, base, max; // subject half-extents + stand-off distance limits
+  if (camMode === 'fox') {
+    const a = t * FOX_SPEED;
+    const p = fox.position;
+    const tx = -Math.sin(a), tz = Math.cos(a); // direction of travel
+    const ox = Math.cos(a), oz = Math.sin(a);  // outward from globe centre
+    camTarget.set(p.x, p.y + 0.15, p.z);
+    camDir.set(-tx * 0.65 - ox * 0.7, 0.46, -tz * 0.65 - oz * 0.7);
+    hw = 0.36; hh = 0.3; base = 1.2; max = 1.9;
+  } else if (camMode === 'crane') {
+    // the trio stands watch under the gate: frame all three together
+    camPos.set(0, 0, 0);
+    for (const cr of cranes) camPos.add(cr.position);
+    camPos.divideScalar(cranes.length);
+    const len = Math.hypot(camPos.x, camPos.z) || 1;
+    const ox = camPos.x / len, oz = camPos.z / len;
+    camTarget.set(camPos.x, camPos.y + 0.28, camPos.z);
+    camDir.set(-ox * 0.75, 0.3, -oz * 0.75);
+    hw = 0.4; hh = 0.34; base = 1.1; max = 1.8;
+  } else {
+    const lanky = camMode === 'cat2';
+    const c = lanky ? cat2 : cat;
+    c.getWorldPosition(camPos);
+    const len = Math.hypot(camPos.x, camPos.z) || 1;
+    const ix = -camPos.x / len, iz = -camPos.z / len; // towards the courtyard centre
+    camTarget.set(camPos.x, camPos.y + (lanky ? 0.12 : 0.15), camPos.z);
+    if (lanky) {
+      // the lanky cat sprawls along a ridge: look over the open square at it
+      camDir.set(ix * 0.55, 0.18, iz * 0.55);
+      hw = 0.42; hh = 0.2; base = 0.95; max = 1.9;
+    } else {
+      // the eave cat is perched in the crook between two roofs, so frame it
+      // from out and above: the tile it sits on, the tower behind, and a furin
+      // bell swinging in the foreground
+      camDir.set(-ix * 0.88, 0.44, -iz * 0.88);
+      hw = 0.3; hh = 0.3; base = 1.55; max = 2.6;
+    }
+  }
+  const dist = camFrameDist(hw, hh, base, max);
+  targetFov = camFrameFov(hw, hh, dist);
+  camDesired.copy(camTarget).addScaledVector(camDir, dist / camDir.length());
+  const k = 1 - Math.exp(-dt * 5); // smooth chase
+  camera.position.lerp(camDesired, k);
+  controls.target.lerp(camTarget, k);
+  camera.lookAt(controls.target);
+}
+
+// ---------------------------------------------------------------- animation loop
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+
+  energy *= Math.exp(-dt * 0.75);
+  if (energy < 0.001) energy = 0;
+
+  updateSnow(dt, t, energy);
+  updateSmoke(t);
+  updateFox(t);
+  // cat on the eave: slow head turns + tail swish
+  cat.userData.head.rotation.y = Math.sin(t * 0.6) * 0.25;
+  cat.userData.tail.rotation.y = Math.sin(t * 1.4) * 0.15;
+  // lanky cat: breathing belly + twitching tail tip
+  cat2.userData.body.scale.y = 0.75 * (1 + 0.04 * Math.sin(t * 1.7));
+  cat2.userData.tail.rotation.y = Math.sin(t * 0.9 + 2) * 0.1;
+  cat2.userData.head.rotation.z = Math.sin(t * 0.5) * 0.05;
+  // cranes: one preens its neck into the feathers, the others stand watch
+  for (const cr of cranes) {
+    const ph = cr.userData.phase, head = cr.userData.head;
+    if (cr.userData.gait === 'preen') {
+      const p = Math.max(0, Math.sin(t * 0.7 + ph));
+      head.rotation.x = p * p * 0.85;
+      head.rotation.z = p * p * 0.35;
+    } else {
+      head.rotation.y = Math.sin(t * 0.45 + ph) * 0.5;
+      head.rotation.x = Math.sin(t * 0.9 + ph) * 0.06;
+    }
+  }
+  // furin swinging on their cords, in a wind that drifts around the tower
+  for (const b of windBells) {
+    const sway = 0.1 * Math.sin(t * 1.9 + b.userData.phase) + 0.05 * Math.sin(t * 4.3 + b.userData.phase * 2);
+    b.rotation.x = sway * Math.cos(b.userData.phase);
+    b.rotation.z = sway * Math.sin(b.userData.phase);
+  }
+
+  // the whole globe wobbles when the snow is swirled
+  pagodaGlobe.position.x = Math.sin(t * 42) * 0.022 * energy;
+  pagodaGlobe.position.z = Math.cos(t * 37) * 0.022 * energy;
+
+  // window flicker
+  for (const w of windowMats) {
+    w.mat.emissiveIntensity = w.base * (0.92 + 0.1 * Math.sin(t * 6.3 + w.phase) + 0.05 * Math.sin(t * 17 + w.phase * 2));
+  }
+  // paper lanterns breathe and sway on the sand
+  for (const L of lanternLights) {
+    L.mat.emissiveIntensity = L.base + 0.7 * Math.sin(t * 1.7 + L.phase) + 0.3 * Math.sin(t * 5.1 + L.phase * 2);
+    L.group.rotation.z = Math.sin(t * 0.9 + L.phase) * 0.03;
+  }
+  // stone lantern flicker
+  for (let i = 0; i < lampLights.length; i++) {
+    lampLights[i].intensity = 2.4 * (1 + 0.05 * Math.sin(t * 9 + i * 2.1));
+  }
+  // sorin jewel spin + glow, and the light inside the tower pulses
+  finial.rotation.y = t * 0.8;
+  finial.material.emissiveIntensity = 3.2 + Math.sin(t * 2) * 0.8;
+  pagodaGlow.intensity = 2.6 + Math.sin(t * 1.7) * 0.35;
+
+  if (camMode) {
+    updateAnimalCamera(t, dt);
+  } else if (returning && returnPose) {
+    // ease back to the saved free view after a cam release
+    const k = 1 - Math.exp(-dt * 3.5);
+    camera.position.lerp(returnPose.pos, k);
+    controls.target.lerp(returnPose.target, k);
+    camera.lookAt(controls.target);
+    if (camera.position.distanceTo(returnPose.pos) < 0.03) {
+      returning = false;
+      controls.enabled = true;
+      controls.autoRotate = true;
+    }
+  } else {
+    controls.update();
+  }
+  // follow-cams widen the lens on narrow screens — glide the fov to match
+  if (Math.abs(camera.fov - targetFov) > 0.01) {
+    camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-dt * 5));
+    camera.updateProjectionMatrix();
+  }
+  composer.render();
+}
+animate();
+
+// ---------------------------------------------------------------- resize
+// small debug handle (handy for tinkering from the console)
+window.__globe = { scene, camera, controls, pagodaGlobe, fox };
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  fitCamera();
+  const ratio = Math.min(window.devicePixelRatio || 1, QUALITY_LEVELS[quality].ratio);
+  renderer.setPixelRatio(ratio);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setPixelRatio(ratio);
+  composer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
