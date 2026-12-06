@@ -1498,6 +1498,32 @@ const camButtons = {
 const camTarget = new THREE.Vector3();
 const camDesired = new THREE.Vector3();
 const camPos = new THREE.Vector3();
+const camDir = new THREE.Vector3();
+
+// The follow-cams stand back a comfortable distance on wide screens and pull
+// further back on narrow ones: portrait phones have a much smaller horizontal
+// field of view, and without the extra distance the long cat gets cropped.
+const BASE_FOV = 45;
+let targetFov = BASE_FOV;
+
+// distance that frames a subject with half-extents (hw, hh), capped so the
+// camera never pulls back into the christmas tree
+function camFrameDist(hw, hh, base, max) {
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  const vHalf = THREE.MathUtils.degToRad(BASE_FOV / 2);
+  const hHalf = Math.atan(Math.tan(vHalf) * aspect);
+  const fit = 1.2 * Math.max(hw / Math.tan(hHalf), hh / Math.tan(vHalf));
+  return Math.min(Math.max(base, fit), max);
+}
+
+// if the distance cap still leaves the subject too big for the frame, widen
+// the lens instead (never past 75°, which would start to look fisheye)
+function camFrameFov(hw, hh, dist) {
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  const fovV = THREE.MathUtils.radToDeg(2 * Math.atan(hh / dist));
+  const fovH = THREE.MathUtils.radToDeg(2 * Math.atan(hw / dist / aspect));
+  return Math.min(Math.max(BASE_FOV, fovV, fovH), 75);
+}
 
 function setCamMode(mode) {
   const wasFree = camMode === null;
@@ -1521,6 +1547,7 @@ function setCamMode(mode) {
     // release: glide back to the saved view instead of stranding the target
     returning = returnPose !== null;
     if (!returning) controls.enabled = true;
+    targetFov = BASE_FOV; // and the lens goes back to normal
   }
 }
 for (const k in camButtons) {
@@ -1528,13 +1555,15 @@ for (const k in camButtons) {
 }
 
 function updateAnimalCamera(t, dt) {
+  let hw, hh, base, max; // subject half-extents + stand-off distance limits
   if (camMode === 'rabbit') {
     const a = t * 0.55;
     const p = rabbit.position;
     const tx = -Math.sin(a), tz = Math.cos(a); // direction of travel
     const ox = Math.cos(a), oz = Math.sin(a);  // outward from globe centre
     camTarget.set(p.x, p.y + 0.14, p.z);
-    camDesired.set(p.x - tx * 0.65 - ox * 0.7, p.y + 0.6, p.z - tz * 0.65 - oz * 0.7);
+    camDir.set(-tx * 0.65 - ox * 0.7, 0.46, -tz * 0.65 - oz * 0.7);
+    hw = 0.32; hh = 0.3; base = 1.15; max = 1.8;
   } else if (camMode === 'chicken') {
     // the flock pecks in place: frame the whole trio in their alley
     camPos.set(0, 0, 0);
@@ -1543,15 +1572,23 @@ function updateAnimalCamera(t, dt) {
     const len = Math.hypot(camPos.x, camPos.z) || 1;
     const ox = camPos.x / len, oz = camPos.z / len;
     camTarget.set(camPos.x, camPos.y + 0.1, camPos.z);
-    camDesired.set(camPos.x - ox * 0.75, camPos.y + 0.35, camPos.z - oz * 0.75);
+    camDir.set(-ox * 0.75, 0.25, -oz * 0.75);
+    hw = 0.32; hh = 0.24; base = 0.95; max = 1.5;
   } else {
     const c = camMode === 'cat2' ? cat2 : cat;
     c.getWorldPosition(camPos);
     const len = Math.hypot(camPos.x, camPos.z) || 1;
     const ix = -camPos.x / len, iz = -camPos.z / len; // the cat faces the square
-    camTarget.set(camPos.x, camPos.y + 0.16, camPos.z);
-    camDesired.set(camPos.x + ix * 0.55, camPos.y + 0.34, camPos.z + iz * 0.55);
+    const lanky = camMode === 'cat2';
+    camTarget.set(camPos.x, camPos.y + (lanky ? 0.12 : 0.16), camPos.z);
+    camDir.set(ix * 0.55, 0.18, iz * 0.55);
+    // the lanky cat sprawls along the ridge: frame its whole length
+    if (lanky) { hw = 0.42; hh = 0.2; base = 0.95; max = 1.9; }
+    else { hw = 0.2; hh = 0.24; base = 0.75; max = 1.5; }
   }
+  const dist = camFrameDist(hw, hh, base, max);
+  targetFov = camFrameFov(hw, hh, dist);
+  camDesired.copy(camTarget).addScaledVector(camDir, dist / camDir.length());
   const k = 1 - Math.exp(-dt * 5); // smooth chase
   camera.position.lerp(camDesired, k);
   controls.target.lerp(camTarget, k);
@@ -1620,6 +1657,11 @@ function animate() {
     }
   } else {
     controls.update();
+  }
+  // follow-cams widen the lens on narrow screens — glide the fov to match
+  if (Math.abs(camera.fov - targetFov) > 0.01) {
+    camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-dt * 5));
+    camera.updateProjectionMatrix();
   }
   composer.render();
 }
