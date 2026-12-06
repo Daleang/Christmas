@@ -1265,11 +1265,15 @@ function makeSnow(count, size, speedMin, speedMax) {
   const pos = new Float32Array(count * 3);
   const data = [];
   const centre = new THREE.Vector3(0, GLOBE_CY, 0);
-  function respawn(i, atTop) {
-    const y = atTop ? 8.4 + Math.random() * 0.9 : 1.7 + Math.random() * 7.4;
+  function respawn(i) {
+    // uniform inside the sphere: radius never changes while a flake falls
+    // (the vortex only rotates), so respawning at the narrow top would
+    // starve the edges over time — respawning anywhere keeps the fill
+    // uniform at every height, walls included, for as long as it runs
+    const y = 1.7 + Math.random() * 7.75;
     const maxR = Math.sqrt(Math.max(0.04, 4.68 * 4.68 - (y - GLOBE_CY) * (y - GLOBE_CY)));
     const a = Math.random() * Math.PI * 2;
-    const r = Math.sqrt(Math.random()) * maxR * 0.96;
+    const r = Math.sqrt(Math.random()) * maxR * 0.985;
     pos[i * 3] = Math.cos(a) * r;
     pos[i * 3 + 1] = y;
     pos[i * 3 + 2] = Math.sin(a) * r;
@@ -1279,7 +1283,7 @@ function makeSnow(count, size, speedMin, speedMax) {
       swayF: 0.6 + Math.random() * 1.6
     };
   }
-  for (let i = 0; i < count; i++) respawn(i, false);
+  for (let i = 0; i < count; i++) respawn(i);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   // opaque + alphaTest so the flakes survive the glass transmission pass
@@ -1293,8 +1297,8 @@ function makeSnow(count, size, speedMin, speedMax) {
   snowSystems.push(sys);
   return sys;
 }
-makeSnow(2400, 0.16, 0.22, 0.5);
-makeSnow(700, 0.28, 0.16, 0.38);
+makeSnow(2800, 0.16, 0.22, 0.5);
+makeSnow(800, 0.28, 0.16, 0.38);
 
 const FLOOR_LIMIT = FLOOR_Y + 0.06;
 function updateSnow(dt, t, energy) {
@@ -1304,22 +1308,35 @@ function updateSnow(dt, t, energy) {
     for (let i = 0; i < count; i++) {
       const d = data[i];
       let x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
-      y -= d.speed * dt * (1 + energy * 3.2);
+      const rr = Math.hypot(x, z); // distance from the globe axis
+      // ambient vortex: a slow differential spin (faster near the axis) so
+      // the cloud is always circulating, like currents in a real globe;
+      // clicking the globe adds a burst on top of it
+      const w = 0.10 + 0.22 * Math.max(0, 1 - rr / 4.7) + energy * 1.6;
+      const a = w * dt;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const nx = x * ca - z * sa;
+      z = x * sa + z * ca;
+      x = nx;
+      // fall steadily, but get lifted up the middle column while swirled
+      y -= d.speed * dt;
+      if (energy > 0.01) {
+        y += energy * dt * (0.55 + 0.9 * Math.max(0, 1 - rr / 4.7));
+        // and spread towards the glass while the storm is up
+        if (rr > 1e-4) {
+          const push = energy * 0.35 * dt;
+          x += (x / rr) * push;
+          z += (z / rr) * push;
+        }
+      }
       x += Math.sin(t * d.swayF + d.phase) * (0.05 + energy * 0.35) * dt;
       z += Math.cos(t * d.swayF * 0.8 + d.phase * 1.7) * (0.05 + energy * 0.35) * dt;
-      if (energy > 0.05) { // swirl: drift around the globe
-        const a = energy * dt * 1.6;
-        const cx = Math.cos(a), sz = Math.sin(a);
-        const nx = x * cx - z * sz;
-        z = x * sz + z * cx;
-        x = nx;
-      }
       v.set(x, y - GLOBE_CY, z);
       if (v.lengthSq() > 4.72 * 4.72) {
         v.setLength(4.72);
         x = v.x; y = v.y + GLOBE_CY; z = v.z;
       }
-      if (y < FLOOR_LIMIT) { respawn(i, true); }
+      if (y < FLOOR_LIMIT) { respawn(i); }
       else { pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z; }
     }
     sys.geo.attributes.position.needsUpdate = true;
@@ -1424,7 +1441,7 @@ applyQuality(detectQuality());
 const SNOW_LEVELS = [
   { name: 'Off',    frac: 0    },
   { name: 'Light',  frac: 0.25 },
-  { name: 'Snow',   frac: 0.6  },
+  { name: 'Snow',   frac: 0.75 },
   { name: 'Heavy',  frac: 1    }
 ];
 let snowLevel = 2;
