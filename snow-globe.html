@@ -36,7 +36,6 @@
     font-family: Georgia, 'Times New Roman', serif; font-size: 12px; letter-spacing: 1px;
     color: #aebfe0; user-select: none;
   }
-  #quality .label { margin-right: 4px; opacity: 0.8; }
   #quality button {
     font: inherit; color: #cfd8ee; background: rgba(10, 16, 34, 0.55);
     border: 1px solid rgba(174, 191, 224, 0.35); border-radius: 999px;
@@ -51,7 +50,6 @@
     #ui .subtitle { font-size: 14px; letter-spacing: 1px; }
     #ui p { font-size: 11px; padding: 0 14px; }
     #quality { top: auto; bottom: 14px; right: 12px; }
-    #quality .label { display: none; }
     #quality button { padding: 6px 14px; }
   }
 </style>
@@ -69,14 +67,11 @@
   <!-- ✏️ EDIT THE GREETING HERE — the browser tab title follows this text -->
   <h1 id="title">🎄 Happy Christmas 🎁</h1>
   <p class="subtitle">Can you find all the animals?</p>
-  <p>drag to orbit &nbsp;&middot;&nbsp; scroll to zoom &nbsp;&middot;&nbsp; click the globe to swirl the snow</p>
+  <p id="hint">drag to orbit &nbsp;&middot;&nbsp; scroll to zoom &nbsp;&middot;&nbsp; click the globe to swirl the snow</p>
 </div>
 <div id="vignette"></div>
 <div id="quality">
-  <span class="label">Quality</span>
-  <button data-q="low" title="Cheap glass, no bloom, light snow — for weak GPUs">Low</button>
-  <button data-q="medium" title="Balanced">Med</button>
-  <button data-q="high" title="Full glass refraction, bloom, 2K shadows, full snow">High</button>
+  <button id="quality-btn" title="Quality — click to switch">⚙ High</button>
   <button id="music" title="Music-box Jingle Bells (synthesised, loops)">♪ Music</button>
   <button id="snow" title="Snow density">❄ Snow</button>
   <button id="cam-rabbit" title="Follow the rabbit around the square">🐰</button>
@@ -1383,6 +1378,10 @@ const QUALITY_LEVELS = {
   high:   { ratio: 2.0,  bloom: true,  shadows: 2048, transmission: true  }
 };
 let quality = 'high';
+// one button toggling between the cheap and the full tier
+const Q_ORDER = ['low', 'high'];
+const Q_LABEL = { low: 'Low', medium: 'Med', high: 'High' };
+const qBtn = document.getElementById('quality-btn');
 
 function applyQuality(name) {
   if (!QUALITY_LEVELS[name]) return;
@@ -1407,8 +1406,10 @@ function applyQuality(name) {
 
   glass.material = q.transmission ? glassMat : cheapGlass;
 
-  document.querySelectorAll('#quality button[data-q]').forEach(b =>
-    b.classList.toggle('active', b.dataset.q === name));
+  // label shows the current tier; title previews what the next click gives
+  const next = Q_ORDER[(Q_ORDER.indexOf(name) + 1) % Q_ORDER.length];
+  qBtn.textContent = '⚙ ' + Q_LABEL[name];
+  qBtn.title = 'Quality: ' + Q_LABEL[name] + ' — click to switch to ' + Q_LABEL[next];
 }
 
 // pick a sensible default: software renderers get the cheap path,
@@ -1428,12 +1429,12 @@ function detectQuality() {
 
 // phone-friendly hint text
 if (matchMedia('(pointer: coarse)').matches) {
-  const hint = document.querySelector('#ui p');
+  const hint = document.getElementById('hint');
   if (hint) hint.textContent = 'drag to orbit · pinch to zoom · tap the globe to swirl the snow';
 }
 
-document.querySelectorAll('#quality button[data-q]').forEach(b =>
-  b.addEventListener('click', () => applyQuality(b.dataset.q)));
+qBtn.addEventListener('click', () =>
+  applyQuality(Q_ORDER[(Q_ORDER.indexOf(quality) + 1) % Q_ORDER.length]));
 applyQuality(detectQuality());
 
 // ---------------------------------------------------------------- snow density
