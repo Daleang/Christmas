@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Happy Christmas — Snow Globe</title>
+<title>🎄 Happy Christmas 🎁 — Snow Globe</title>
 <style>
   html, body { margin: 0; padding: 0; overflow: hidden; background: #070d1f; height: 100%; }
   canvas { display: block; }
@@ -27,6 +27,7 @@
   #quality {
     position: fixed; top: 18px; right: 18px; z-index: 20;
     display: flex; align-items: center; gap: 6px;
+    flex-wrap: wrap; justify-content: flex-end; max-width: 92vw;
     font-family: Georgia, 'Times New Roman', serif; font-size: 12px; letter-spacing: 1px;
     color: #aebfe0; user-select: none;
   }
@@ -60,7 +61,7 @@
 <body>
 <div id="ui">
   <!-- ✏️ EDIT THE GREETING HERE — the browser tab title follows this text -->
-  <h1 id="title">&#10052; Happy Christmas &#10052;</h1>
+  <h1 id="title">🎄 Happy Christmas 🎁</h1>
   <p>drag to orbit &nbsp;&middot;&nbsp; scroll to zoom &nbsp;&middot;&nbsp; click the globe to swirl the snow</p>
 </div>
 <div id="vignette"></div>
@@ -70,6 +71,10 @@
   <button data-q="medium" title="Balanced">Med</button>
   <button data-q="high" title="Full glass refraction, bloom, 2K shadows, full snow">High</button>
   <button id="music" title="Music-box Jingle Bells (synthesised, loops)">♪ Music</button>
+  <button id="snow" title="Snow density">❄ Snow</button>
+  <button id="cam-rabbit" title="Follow the rabbit around the square">🐰</button>
+  <button id="cam-cat" title="Visit the cats on the roof — click to switch between them">🐱</button>
+  <button id="cam-chicken" title="Visit the chickens in the alley">🐔</button>
 </div>
 <script>
   // the demo needs import maps; give older browsers a friendly notice
@@ -216,7 +221,7 @@ function starGeo(outer, inner, points = 5) {
   const s = new THREE.Shape();
   for (let i = 0; i < points * 2; i++) {
     const r = i % 2 === 0 ? outer : inner;
-    const a = (i / (points * 2)) * Math.PI * 2 - Math.PI / 2;
+    const a = (i / (points * 2)) * Math.PI * 2 + Math.PI / 2;
     const x = Math.cos(a) * r, y = Math.sin(a) * r;
     if (i === 0) s.moveTo(x, y); else s.lineTo(x, y);
   }
@@ -502,6 +507,7 @@ function makeHouse(w, h, d, wallColor, roofColor) {
 
 // seven houses ringing the square
 const HOUSE_N = 7;
+const houseRefs = [];
 for (let i = 0; i < HOUSE_N; i++) {
   const a = (i / HOUSE_N) * Math.PI * 2 + 0.35;
   const w = 0.75 + Math.random() * 0.2;
@@ -511,6 +517,278 @@ for (let i = 0; i < HOUSE_N; i++) {
   house.position.set(Math.cos(a) * 2.35, VILLAGE_Y, Math.sin(a) * 2.35);
   faceCentre(house, a);
   snowGlobe.add(house);
+  houseRefs.push({ group: house, w, h, d, angle: a });
+}
+
+// ---------------------------------------------------------------- cat on a roof
+// white-and-tan longhair sitting on the ridge, watching the square
+function makeCat() {
+  const g = new THREE.Group();
+  const white = new THREE.MeshStandardMaterial({ color: 0xf6f1e7, roughness: 0.9, envMapIntensity: 0.15 });
+  const tan = new THREE.MeshStandardMaterial({ color: 0xd9a866, roughness: 0.9, envMapIntensity: 0.15 });
+
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.09, 14, 10), white);
+  body.scale.set(1, 1.3, 1);
+  body.position.y = 0.11;
+  body.castShadow = true;
+  g.add(body);
+
+  // tan patches + fluffy chest ruff
+  const patch1 = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), tan);
+  patch1.position.set(-0.05, 0.17, -0.05);
+  patch1.scale.set(1, 1.2, 1);
+  g.add(patch1);
+  const patch2 = new THREE.Mesh(new THREE.SphereGeometry(0.038, 10, 8), tan);
+  patch2.position.set(0.03, 0.3, 0.02);
+  g.add(patch2);
+  const ruff = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), white);
+  ruff.position.set(0, 0.1, 0.06);
+  ruff.scale.set(1, 1.1, 0.9);
+  g.add(ruff);
+
+  const head = new THREE.Group();
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), white);
+  head.add(skull);
+  for (const s of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.045, 8), white);
+    ear.position.set(s * 0.032, 0.05, 0);
+    ear.rotation.z = s * -0.25;
+    head.add(ear);
+    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.01, 0.025, 6), tan);
+    inner.position.set(s * 0.032, 0.048, 0.008);
+    head.add(inner);
+  }
+  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8), white);
+  muzzle.position.set(0, -0.015, 0.045);
+  head.add(muzzle);
+  const nose = new THREE.Mesh(
+    new THREE.SphereGeometry(0.008, 8, 6),
+    new THREE.MeshStandardMaterial({ color: 0xe88a9a, roughness: 0.5 })
+  );
+  nose.position.set(0, -0.005, 0.07);
+  head.add(nose);
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1a1c22, roughness: 0.3 });
+  for (const s of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), eyeMat);
+    eye.position.set(s * 0.024, 0.012, 0.048);
+    head.add(eye);
+  }
+  head.position.set(0, 0.27, 0.02);
+  g.add(head);
+
+  // front paws
+  for (const s of [-1, 1]) {
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.05, 4, 8), white);
+    leg.position.set(s * 0.035, 0.05, 0.05);
+    g.add(leg);
+  }
+
+  // bushy tail curling around the haunches, tan tip
+  const tail = new THREE.Group();
+  const sizes = [0.034, 0.03, 0.026, 0.022];
+  for (let i = 0; i < sizes.length; i++) {
+    const a = 0.15 + i * 0.42; // arc from behind round to the right side
+    const r = 0.105;
+    const s = new THREE.Mesh(
+      new THREE.SphereGeometry(sizes[i], 10, 8),
+      i === sizes.length - 1 ? tan : white
+    );
+    s.position.set(Math.sin(a) * r, 0.05 + i * 0.012, -Math.cos(a) * r - 0.02);
+    tail.add(s);
+  }
+  g.add(tail);
+
+  g.userData.head = head;
+  g.userData.tail = tail;
+  return g;
+}
+const cat = makeCat();
+const catHost = houseRefs[3];
+cat.position.set(catHost.w * 0.22, catHost.h + 0.4, 0);
+cat.rotation.y = 0.35;
+catHost.group.add(cat);
+
+// ---------------------------------------------------------------- the lanky neighbour
+// brown / tan / white long cat, sprawled out along another ridge
+function makeLankyCat() {
+  const g = new THREE.Group();
+  const white = new THREE.MeshStandardMaterial({ color: 0xf6f1e7, roughness: 0.9, envMapIntensity: 0.15 });
+  const brown = new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 0.9, envMapIntensity: 0.15 });
+  const tan = new THREE.MeshStandardMaterial({ color: 0xc99a5b, roughness: 0.9, envMapIntensity: 0.15 });
+  // a stripe is just a flattened sphere laid across the surface
+  const stripe = (x, y, z, sx, sy, sz, mat) => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), mat || brown);
+    m.scale.set(sx, sy, sz);
+    m.position.set(x, y, z);
+    return m;
+  };
+
+  // long, low torso
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), white);
+  body.scale.set(1.9, 0.75, 0.85);
+  body.position.y = 0.075;
+  body.castShadow = true;
+  g.add(body);
+
+  // chest + shoulders: bridge between torso and head so it can never float
+  const chest = new THREE.Mesh(new THREE.SphereGeometry(0.062, 12, 10), white);
+  chest.scale.set(1.15, 1.0, 0.95);
+  chest.position.set(0.125, 0.1, 0);
+  chest.castShadow = true;
+  g.add(chest);
+
+  // tabby stripes across the back, following the torso curve
+  const backY = x => 0.075 + 0.0675 * Math.sqrt(Math.max(0, 1 - (x / 0.171) ** 2));
+  for (const x of [-0.09, -0.03, 0.03, 0.09]) {
+    g.add(stripe(x, backY(x) - 0.012, 0, 0.016, 0.02, 0.07));
+  }
+
+  // head, overlapping the chest so the neck is solid
+  const head = new THREE.Group();
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), tan);
+  skull.scale.set(1.05, 0.95, 0.95);
+  head.add(skull);
+  for (const dx of [-0.014, 0.01]) { // two stripes over the crown
+    head.add(stripe(dx, 0.042, 0, 0.009, 0.012, 0.044));
+  }
+  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 8), white);
+  muzzle.position.set(0.048, -0.014, 0);
+  head.add(muzzle);
+  const nose = new THREE.Mesh(
+    new THREE.SphereGeometry(0.007, 8, 6),
+    new THREE.MeshStandardMaterial({ color: 0xb06068, roughness: 0.5 })
+  );
+  nose.position.set(0.071, -0.006, 0);
+  head.add(nose);
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1a1c22, roughness: 0.3 });
+  for (const s of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), eyeMat);
+    eye.position.set(0.036, 0.016, s * 0.026);
+    head.add(eye);
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.04, 8), brown);
+    ear.position.set(-0.012, 0.05, s * 0.03);
+    ear.rotation.z = -0.3;
+    ear.rotation.x = s * 0.25;
+    head.add(ear);
+  }
+  head.position.set(0.185, 0.15, 0);
+  g.add(head);
+
+  // front legs stretched forward, splayed
+  for (const s of [-1, 1]) {
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.013, 0.09, 4, 8), white);
+    leg.rotation.z = Math.PI / 2 - 0.15;
+    leg.position.set(0.15, 0.035, s * 0.045);
+    g.add(leg);
+    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.017, 8, 6), white);
+    paw.position.set(0.205, 0.035, s * 0.045);
+    g.add(paw);
+  }
+  // rear thigh + splayed foot (sploing)
+  for (const s of [-1, 1]) {
+    const thigh = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), tan);
+    thigh.scale.set(1.15, 0.9, 1.0);
+    thigh.position.set(-0.11, 0.075, s * 0.02);
+    thigh.castShadow = true;
+    g.add(thigh);
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.08, 4, 8), tan);
+    leg.rotation.x = s * 1.35;
+    leg.rotation.z = 0.5;
+    leg.position.set(-0.1, 0.04, s * 0.07);
+    g.add(leg);
+  }
+
+  // long lanky tail with ringed stripes, brown tip
+  const tail = new THREE.Group();
+  const tailMats = [tan, white, brown, white, brown];
+  let tx = -0.16, tz = 0;
+  for (let i = 0; i < tailMats.length; i++) {
+    tx -= 0.042;
+    tz += (i % 2 ? 0.012 : -0.008);
+    const s = new THREE.Mesh(new THREE.SphereGeometry(0.026 - i * 0.003, 10, 8), tailMats[i]);
+    s.position.set(tx, 0.055 - i * 0.006, tz);
+    tail.add(s);
+  }
+  g.add(tail);
+
+  g.userData.head = head;
+  g.userData.tail = tail;
+  g.userData.body = body;
+  return g;
+}const cat2 = makeLankyCat();
+const cat2Host = houseRefs[5];
+cat2.position.set(0, cat2Host.h + 0.41, 0);
+cat2.rotation.y = 0.08;
+cat2Host.group.add(cat2);
+
+// ---------------------------------------------------------------- chickens
+// a little flock pecking in the alley between two houses
+function makeChicken(bodyColor) {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.85, envMapIntensity: 0.15 });
+
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), bodyMat);
+  body.scale.set(0.9, 0.95, 1.15);
+  body.position.y = 0.055;
+  body.castShadow = true;
+  g.add(body);
+
+  const headG = new THREE.Group();
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), bodyMat);
+  head.position.set(0, 0.02, 0.03);
+  headG.add(head);
+  const comb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.012, 8, 6),
+    new THREE.MeshStandardMaterial({ color: 0xc23b3b, roughness: 0.6 })
+  );
+  comb.position.set(0, 0.045, 0.03);
+  comb.scale.set(1, 0.8, 1.4);
+  headG.add(comb);
+  const beak = new THREE.Mesh(
+    new THREE.ConeGeometry(0.008, 0.02, 6),
+    new THREE.MeshStandardMaterial({ color: 0xe8a33b, roughness: 0.6 })
+  );
+  beak.rotation.x = Math.PI / 2;
+  beak.position.set(0, 0.018, 0.062);
+  headG.add(beak);
+  headG.position.set(0, 0.09, 0.03);
+  g.add(headG);
+
+  for (const s of [-1, 1]) {
+    const wing = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), bodyMat);
+    wing.scale.set(0.45, 0.8, 1);
+    wing.position.set(s * 0.042, 0.06, 0);
+    g.add(wing);
+  }
+  const tailF = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 6), bodyMat);
+  tailF.scale.set(0.7, 1, 0.8);
+  tailF.position.set(0, 0.09, -0.055);
+  tailF.rotation.x = -0.5;
+  g.add(tailF);
+  const legMat = new THREE.MeshStandardMaterial({ color: 0xc98a3b, roughness: 0.7 });
+  for (const s of [-1, 1]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.04, 6), legMat);
+    leg.position.set(s * 0.018, 0.02, 0.01);
+    g.add(leg);
+  }
+  g.userData.head = headG;
+  return g;
+}
+const chickens = [];
+{
+  const am = (houseRefs[2].angle + houseRefs[3].angle) / 2;
+  const cols = [0xf6f1e7, 0xd9a866, 0x8a5a3b];
+  const offs = [[0, 0], [0.08, 0.16], [-0.08, 0.22]];
+  for (let i = 0; i < 3; i++) {
+    const ch = makeChicken(cols[i]);
+    const ang = am + offs[i][0];
+    const rad = 2.3 + offs[i][1];
+    ch.position.set(Math.cos(ang) * rad, VILLAGE_Y, Math.sin(ang) * rad);
+    ch.rotation.y = Math.random() * Math.PI * 2;
+    ch.userData.phase = Math.random() * 10;
+    snowGlobe.add(ch);
+    chickens.push(ch);
+  }
 }
 
 // ---------------------------------------------------------------- christmas tree
@@ -726,7 +1004,7 @@ const lampLights = [];
   sm.add(scarf);
 
   const a = 3.95;
-  sm.position.set(Math.cos(a) * 1.78, VILLAGE_Y, Math.sin(a) * 1.78);
+  sm.position.set(Math.cos(a) * 1.42, VILLAGE_Y, Math.sin(a) * 1.42);
   faceCentre(sm, a + Math.PI); // face away from centre, towards the tree side
   sm.rotation.y += 0.6;
   snowGlobe.add(sm);
@@ -797,6 +1075,106 @@ const lampLights = [];
   snowGlobe.add(bench);
 }
 
+// ---------------------------------------------------------------- rabbit
+// a little bunny jogging a loop around the square, between lamps and houses
+const rabbit = new THREE.Group();
+const rabbitParts = { ears: [], legs: [], thighs: [], feet: [] };
+{
+  const fur = new THREE.MeshStandardMaterial({ color: 0xe7d2ae, roughness: 0.9, envMapIntensity: 0.15 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 12), fur);
+  body.scale.set(0.9, 0.85, 1.35);
+  body.position.y = 0.13;
+  body.castShadow = true;
+  rabbit.add(body);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 10), fur);
+  head.position.set(0, 0.22, 0.11);
+  head.castShadow = true;
+  rabbit.add(head);
+
+  for (const s of [-1, 1]) {
+    // lop ears: long, hanging down beside the head
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), fur);
+    ear.scale.set(0.55, 2.0, 0.75);
+    ear.position.set(s * 0.065, 0.26, 0.07);
+    ear.rotation.x = 0.12;
+    ear.rotation.z = -s * 2.62;
+    rabbit.add(ear);
+    rabbitParts.ears.push(ear);
+
+    const eye = new THREE.Mesh(
+      new THREE.SphereGeometry(0.012, 8, 6),
+      new THREE.MeshStandardMaterial({ color: 0x14161c, roughness: 0.3 })
+    );
+    eye.position.set(s * 0.038, 0.24, 0.165);
+    rabbit.add(eye);
+  }
+  const nose = new THREE.Mesh(
+    new THREE.SphereGeometry(0.012, 8, 6),
+    new THREE.MeshStandardMaterial({ color: 0xe88a9a, roughness: 0.5 })
+  );
+  nose.position.set(0, 0.21, 0.18);
+  rabbit.add(nose);
+
+  const tail = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), fur);
+  tail.position.set(0, 0.15, -0.14);
+  rabbit.add(tail);
+
+  // short front legs
+  const frontGeo = new THREE.CapsuleGeometry(0.016, 0.035, 4, 8);
+  for (const s of [-1, 1]) {
+    const leg = new THREE.Mesh(frontGeo, fur);
+    leg.position.set(s * 0.055, 0.035, 0.075);
+    rabbit.add(leg);
+    rabbitParts.legs.push(leg);
+  }
+  // big rear thighs + long feet: the hop engine
+  for (const s of [-1, 1]) {
+    const thigh = new THREE.Mesh(new THREE.SphereGeometry(0.048, 12, 10), fur);
+    thigh.scale.set(0.75, 1.05, 1.35);
+    thigh.position.set(s * 0.075, 0.075, -0.055);
+    thigh.castShadow = true;
+    rabbit.add(thigh);
+    rabbitParts.thighs.push(thigh);
+    const foot = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.055, 4, 8), fur);
+    foot.rotation.x = 1.35;
+    foot.position.set(s * 0.075, 0.028, 0.01);
+    rabbit.add(foot);
+    rabbitParts.feet.push(foot);
+  }
+  rabbit.scale.setScalar(1.1);
+  snowGlobe.add(rabbit);
+}
+const RABBIT_RADIUS = 1.85;
+function updateRabbit(t) {
+  const a = t * 0.55; // angular speed around the square
+  // hop cycle: crouch, push off, stretch in the air, land
+  const cycle = (t * 1.6) % 1;
+  const air = cycle < 0.5;
+  const u = cycle / 0.5;
+  const hopY = air ? Math.sin(Math.PI * u) * 0.16 : 0;
+  rabbit.position.set(
+    Math.cos(a) * RABBIT_RADIUS,
+    VILLAGE_Y + hopY,
+    Math.sin(a) * RABBIT_RADIUS
+  );
+  rabbit.rotation.y = -a; // face the direction of travel
+  rabbit.rotation.x = air ? (-0.25 + 0.5 * u) : 0.16; // nose up on the rise, down on the fall
+  for (let i = 0; i < rabbitParts.ears.length; i++) {
+    const base = i === 0 ? 2.62 : -2.62;
+    rabbitParts.ears[i].rotation.z = base + Math.sin(t * 5.5 - 0.7 + i) * 0.12 + hopY * 0.8;
+  }
+  for (let i = 0; i < rabbitParts.legs.length; i++) {
+    rabbitParts.legs[i].rotation.x = air ? -0.5 : 0.1; // front legs reach, then tuck
+  }
+  for (let i = 0; i < rabbitParts.thighs.length; i++) {
+    rabbitParts.thighs[i].rotation.x = air ? -0.35 : 0.25; // extend on the push, bunch on landing
+  }
+  for (let i = 0; i < rabbitParts.feet.length; i++) {
+    rabbitParts.feet[i].rotation.x = air ? 1.0 : 1.5;
+  }
+}
+
 // ---------------------------------------------------------------- snowfall inside the globe
 const snowSystems = [];
 function makeSnow(count, size, speedMin, speedMax) {
@@ -831,8 +1209,8 @@ function makeSnow(count, size, speedMin, speedMax) {
   snowSystems.push(sys);
   return sys;
 }
-makeSnow(1200, 0.16, 0.22, 0.5);
-makeSnow(350, 0.28, 0.16, 0.38);
+makeSnow(2400, 0.16, 0.22, 0.5);
+makeSnow(700, 0.28, 0.16, 0.38);
 
 const FLOOR_LIMIT = FLOOR_Y + 0.06;
 function updateSnow(dt, t, energy) {
@@ -899,9 +1277,9 @@ function updateSmoke(t) {
 
 // ---------------------------------------------------------------- quality tiers
 const QUALITY_LEVELS = {
-  low:    { ratio: 0.75, bloom: false, shadows: 0,    flakes: 0.35, transmission: false },
-  medium: { ratio: 1.0,  bloom: true,  shadows: 1024, flakes: 0.7,  transmission: true  },
-  high:   { ratio: 2.0,  bloom: true,  shadows: 2048, flakes: 1.0,  transmission: true  }
+  low:    { ratio: 0.75, bloom: false, shadows: 0,    transmission: false },
+  medium: { ratio: 1.0,  bloom: true,  shadows: 1024, transmission: true  },
+  high:   { ratio: 2.0,  bloom: true,  shadows: 2048, transmission: true  }
 };
 let quality = 'high';
 
@@ -926,11 +1304,9 @@ function applyQuality(name) {
     moonLight.shadow.mapSize.set(q.shadows, q.shadows);
   }
 
-  for (const sys of snowSystems) sys.geo.setDrawRange(0, Math.floor(sys.count * q.flakes));
-
   glass.material = q.transmission ? glassMat : cheapGlass;
 
-  document.querySelectorAll('#quality button').forEach(b =>
+  document.querySelectorAll('#quality button[data-q]').forEach(b =>
     b.classList.toggle('active', b.dataset.q === name));
 }
 
@@ -955,9 +1331,32 @@ if (matchMedia('(pointer: coarse)').matches) {
   if (hint) hint.textContent = 'drag to orbit · pinch to zoom · tap the globe to swirl the snow';
 }
 
-document.querySelectorAll('#quality button').forEach(b =>
+document.querySelectorAll('#quality button[data-q]').forEach(b =>
   b.addEventListener('click', () => applyQuality(b.dataset.q)));
 applyQuality(detectQuality());
+
+// ---------------------------------------------------------------- snow density
+// user-controlled, independent of the quality tiers: cycles on click
+const SNOW_LEVELS = [
+  { name: 'Off',    frac: 0    },
+  { name: 'Light',  frac: 0.25 },
+  { name: 'Snow',   frac: 0.6  },
+  { name: 'Heavy',  frac: 1    }
+];
+let snowLevel = 2;
+const snowBtn = document.getElementById('snow');
+function applySnow() {
+  const lvl = SNOW_LEVELS[snowLevel];
+  for (const sys of snowSystems) {
+    sys.geo.setDrawRange(0, Math.floor(sys.count * lvl.frac));
+  }
+  snowBtn.textContent = '❄ ' + lvl.name;
+}
+snowBtn.addEventListener('click', () => {
+  snowLevel = (snowLevel + 1) % SNOW_LEVELS.length;
+  applySnow();
+});
+applySnow();
 
 // ---------------------------------------------------------------- click to swirl the snow
 let energy = 0;
@@ -1085,6 +1484,80 @@ musicBtn.addEventListener('click', () => {
   musicBtn.classList.toggle('active', musicOn);
 });
 
+// ---------------------------------------------------------------- animal cameras
+// follow-cam modes: the bunny hops along its path, the cat sits on the roof.
+// Clicking the same button again releases back to free orbit.
+let camMode = null;
+let returnPose = null;
+let returning = false;
+const camButtons = {
+  rabbit: document.getElementById('cam-rabbit'),
+  cat: document.getElementById('cam-cat'),
+  chicken: document.getElementById('cam-chicken')
+};
+const camTarget = new THREE.Vector3();
+const camDesired = new THREE.Vector3();
+const camPos = new THREE.Vector3();
+
+function setCamMode(mode) {
+  const wasFree = camMode === null;
+  if (mode === 'cat') {
+    // click cycles: free orbit -> sitting cat -> lanky cat -> free orbit
+    camMode = camMode === 'cat' ? 'cat2' : camMode === 'cat2' ? null : 'cat';
+  } else {
+    camMode = camMode === mode ? null : mode;
+  }
+  if (wasFree && camMode !== null) {
+    // remember the free view so releasing the cam can glide home
+    returnPose = { pos: camera.position.clone(), target: controls.target.clone() };
+  }
+  for (const k in camButtons) {
+    const on = k === 'cat' ? (camMode === 'cat' || camMode === 'cat2') : camMode === k;
+    camButtons[k].classList.toggle('active', on);
+  }
+  controls.enabled = false;
+  controls.autoRotate = false;
+  if (camMode === null) {
+    // release: glide back to the saved view instead of stranding the target
+    returning = returnPose !== null;
+    if (!returning) controls.enabled = true;
+  }
+}
+for (const k in camButtons) {
+  camButtons[k].addEventListener('click', () => setCamMode(k));
+}
+
+function updateAnimalCamera(t, dt) {
+  if (camMode === 'rabbit') {
+    const a = t * 0.55;
+    const p = rabbit.position;
+    const tx = -Math.sin(a), tz = Math.cos(a); // direction of travel
+    const ox = Math.cos(a), oz = Math.sin(a);  // outward from globe centre
+    camTarget.set(p.x, p.y + 0.14, p.z);
+    camDesired.set(p.x - tx * 0.65 - ox * 0.7, p.y + 0.6, p.z - tz * 0.65 - oz * 0.7);
+  } else if (camMode === 'chicken') {
+    // the flock pecks in place: frame the whole trio in their alley
+    camPos.set(0, 0, 0);
+    for (const ch of chickens) camPos.add(ch.position);
+    camPos.divideScalar(chickens.length);
+    const len = Math.hypot(camPos.x, camPos.z) || 1;
+    const ox = camPos.x / len, oz = camPos.z / len;
+    camTarget.set(camPos.x, camPos.y + 0.1, camPos.z);
+    camDesired.set(camPos.x - ox * 0.75, camPos.y + 0.35, camPos.z - oz * 0.75);
+  } else {
+    const c = camMode === 'cat2' ? cat2 : cat;
+    c.getWorldPosition(camPos);
+    const len = Math.hypot(camPos.x, camPos.z) || 1;
+    const ix = -camPos.x / len, iz = -camPos.z / len; // the cat faces the square
+    camTarget.set(camPos.x, camPos.y + 0.16, camPos.z);
+    camDesired.set(camPos.x + ix * 0.55, camPos.y + 0.34, camPos.z + iz * 0.55);
+  }
+  const k = 1 - Math.exp(-dt * 5); // smooth chase
+  camera.position.lerp(camDesired, k);
+  controls.target.lerp(camTarget, k);
+  camera.lookAt(controls.target);
+}
+
 // ---------------------------------------------------------------- animation loop
 const clock = new THREE.Clock();
 function animate() {
@@ -1097,6 +1570,19 @@ function animate() {
 
   updateSnow(dt, t, energy);
   updateSmoke(t);
+  updateRabbit(t);
+  // cat: slow head turns + tail swish
+  cat.userData.head.rotation.y = Math.sin(t * 0.6) * 0.25;
+  cat.userData.tail.rotation.y = Math.sin(t * 1.4) * 0.15;
+  // lanky cat: breathing belly + twitching tail tip
+  cat2.userData.body.scale.y = 0.75 * (1 + 0.04 * Math.sin(t * 1.7));
+  cat2.userData.tail.rotation.y = Math.sin(t * 0.9 + 2) * 0.1;
+  cat2.userData.head.rotation.z = Math.sin(t * 0.5) * 0.05;
+  // chickens: pecking
+  for (const ch of chickens) {
+    const p = Math.max(0, Math.sin(t * 2.2 + ch.userData.phase));
+    ch.userData.head.rotation.x = p * p * p * 0.9;
+  }
 
   // the whole globe wobbles when the snow is swirled
   snowGlobe.position.x = Math.sin(t * 42) * 0.022 * energy;
@@ -1119,12 +1605,30 @@ function animate() {
   star.material.emissiveIntensity = 3 + Math.sin(t * 2) * 0.8;
   treeGlow.intensity = 2.6 + Math.sin(t * 1.7) * 0.35;
 
-  controls.update();
+  if (camMode) {
+    updateAnimalCamera(t, dt);
+  } else if (returning && returnPose) {
+    // ease back to the saved free view after a cam release
+    const k = 1 - Math.exp(-dt * 3.5);
+    camera.position.lerp(returnPose.pos, k);
+    controls.target.lerp(returnPose.target, k);
+    camera.lookAt(controls.target);
+    if (camera.position.distanceTo(returnPose.pos) < 0.03) {
+      returning = false;
+      controls.enabled = true;
+      controls.autoRotate = true;
+    }
+  } else {
+    controls.update();
+  }
   composer.render();
 }
 animate();
 
 // ---------------------------------------------------------------- resize
+// small debug handle (handy for tinkering from the console)
+window.__globe = { scene, camera, controls, snowGlobe, rabbit };
+
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
